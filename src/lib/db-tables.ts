@@ -15,4 +15,6 @@ export const TABLES = {
   MCP_TOKENS: 'cf_mcp_tokens',
   DASHBOARD_SHARES: 'cf_dashboard_shares',
   FRIENDSHIPS: 'cf_friendships',
+  NOTIFICATION_PREFERENCES: 'cf_notification_preferences',
+  PUSH_SUBSCRIPTIONS: 'cf_push_subscriptions',
 } as const;

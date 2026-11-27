@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.9.0] — 2026-11-27
+
+**Notifications & Periodic Water Reminders**
+
+### Added
+- **Settings page (`/settings`)**: reachable from the desktop sidebar, mobile header gear button, and Profile view (`Notifications & Reminders`).
+- **Notifications controls**: master **Enable notifications** toggle (`Switch` via `@base-ui/react/switch`), browser permission handling, iOS Home Screen PWA install guidance, **Send test notification** action, and Web Push device subscription support (`web-push` + VAPID).
+- **Water reminder configuration**: **Water reminder** toggle, frequency dropdown (**Remind me every** `30m`, `1h`, `1.5h`, `2h`, `3h`, `4h`), **Skip when daily goal is met** toggle, and configurable overnight **Quiet hours** (`22:00`–`08:00` default).
+- **Hybrid reminder delivery**: `NotificationManager` for active-app OS/PWA notifications plus `POST /api/notifications/dispatch` (scheduled in `vercel.json`) and interactive `+250 ml` quick-log action in `public/sw.js`.
+- **Database schema**: Migration `006_notifications.sql` adding `cf_notification_preferences` and `cf_push_subscriptions` with RLS and indexes.
+
+---
+
 ## [0.8.0] — 2026-10-16
 
 **Onboarding Progress Saving & Goal Changes**

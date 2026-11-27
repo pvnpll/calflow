@@ -164,3 +164,18 @@ export interface ToolResponse<T> {
   result?: T;
   error?: string;
 }
+
+export type {
+  WaterReminderIntervalMinutes,
+  NotificationPreferences,
+  PushSubscriptionInput,
+} from '@/lib/notification-validation';
+
+import type { NotificationPreferences } from '@/lib/notification-validation';
+
+export interface NotificationPreferencesResponse extends NotificationPreferences {
+  subscriptionCount: number;
+  webPushConfigured: boolean;
+  vapidPublicKey: string | null;
+  migrationPending?: boolean;
+}

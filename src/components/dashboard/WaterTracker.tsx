@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Droplets, Plus } from 'lucide-react';
 import { todayStr } from '@/lib/date';
+import { recordWaterActivityMs } from '@/lib/notifications/client';
 
 interface WaterTrackerProps {
   initialConsumed: number; // in ml
@@ -24,6 +25,21 @@ export function WaterTracker({ initialConsumed = 0, target = 2500, readOnly = fa
     }
   }, [initialConsumed]);
 
+  // Listen for quick-log actions clicked directly from SW push/water notifications.
+  useEffect(() => {
+    if (readOnly || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'WATER_LOGGED' && typeof event.data?.amount_ml === 'number') {
+        setConsumed((prev) => (prev || 0) + event.data.amount_ml);
+        recordWaterActivityMs();
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    };
+  }, [readOnly]);
+
   const safeTarget = (typeof target === 'number' && !isNaN(target) && target > 0) ? target : 2500;
   const safeConsumed = (typeof consumed === 'number' && !isNaN(consumed)) ? consumed : 0;
   const percentage = Math.min((safeConsumed / safeTarget) * 100, 100);
@@ -34,11 +50,14 @@ export function WaterTracker({ initialConsumed = 0, target = 2500, readOnly = fa
     setConsumed(prev => (prev || 0) + amount);
     
     try {
-      await fetch('/api/water', {
+      const res = await fetch('/api/water', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amount_ml: amount, date: todayStr() }),
       });
+      if (res.ok) {
+        recordWaterActivityMs();
+      }
       // Optionally fetch again to confirm
     } catch (err) {
       console.error('Failed to add water', err);

@@ -19,6 +19,7 @@ import {
 import {
   AlertTriangle,
   Beef,
+  Bell,
   CheckCircle2,
   ChevronRight,
   CircleSlash,
@@ -346,6 +347,25 @@ export default function ProfileOverview({ onEdit }: { onEdit: (section: 'persona
           <PrefRow icon={<ShieldAlert className="h-3 w-3 text-rose-500" />} label="Allergies" items={profile?.allergies} emptyText="None listed" />
           <PrefRow icon={<Leaf className="h-3 w-3 text-emerald-500" />} label="Foods you enjoy" items={profile?.preferences} emptyText="Nothing listed yet" />
           <PrefRow icon={<CircleSlash className="h-3 w-3 text-amber-500" />} label="Foods to avoid" items={profile?.foods_to_avoid} emptyText="Nothing listed" />
+        </CardContent>
+      </Card>
+
+      {/* Settings & Notifications */}
+      <Card className="shadow-sm">
+        <CardContent className="py-4">
+          <button
+            onClick={() => router.push('/settings')}
+            className="flex w-full items-center gap-3 rounded-xl text-left transition-colors hover:bg-muted/50 px-1 py-1"
+          >
+            <span className="rounded-full bg-primary/10 p-2">
+              <Bell className="h-4 w-4 text-primary" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">Settings &amp; Notifications</span>
+              <span className="block truncate text-xs text-muted-foreground">Notifications, water reminders and preferences</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </button>
         </CardContent>
       </Card>
 

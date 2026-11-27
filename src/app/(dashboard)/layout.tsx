@@ -13,6 +13,7 @@ import {
   MessageSquare,
   User as UserIcon,
   Plug,
+  Settings,
   Loader2,
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -20,6 +21,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { TimezoneSync } from '@/components/shared/TimezoneSync';
+import { NotificationManager } from '@/components/shared/NotificationManager';
 import { isOnboardingComplete } from '@/lib/onboarding';
 
 const navItems = [
@@ -29,10 +31,11 @@ const navItems = [
   { name: 'Chat', href: '/chat', icon: MessageSquare },
   { name: 'Connect', href: '/connect', icon: Plug },
   { name: 'Profile', href: '/profile', icon: UserIcon },
+  { name: 'Settings', href: '/settings', icon: Settings },
 ];
 
-// Connect lives inside Profile on mobile — keep the bottom bar to 5 items.
-const mobileNavItems = navItems.filter((item) => item.name !== 'Connect');
+// Connect & Settings live inside Profile (and header) on mobile — keep the bottom bar to 5 items.
+const mobileNavItems = navItems.filter((item) => item.name !== 'Connect' && item.name !== 'Settings');
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -112,6 +115,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <div className="relative flex min-h-[100dvh] bg-muted/20">
       <TimezoneSync />
+      <NotificationManager userId={user?.id} />
       {/* Subtle backdrop matching auth pages */}
       <div aria-hidden className="pointer-events-none fixed inset-0 z-0">
         <div className="absolute -top-32 left-1/2 h-72 w-[42rem] -translate-x-1/2 rounded-full bg-primary/[0.07] blur-3xl" />
@@ -200,7 +204,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
             <span className="text-lg font-bold tracking-tight">CalFlow</span>
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-2">
+            <Link
+              href="/settings"
+              aria-label="Settings"
+              title="Settings"
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+                pathname === '/settings'
+                  ? 'border-primary/40 bg-primary/10 text-primary'
+                  : 'bg-background hover:bg-muted text-foreground'
+              }`}
+            >
+              <Settings className="h-4 w-4" />
+            </Link>
+            <ThemeToggle />
+          </div>
         </div>
 
         <div className="flex-1 relative flex flex-col">

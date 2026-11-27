@@ -11,7 +11,8 @@ import ProfileOverview from "@/components/profile/ProfileOverview";
 import { ProfileProvider, useProfile } from "@/lib/context/ProfileContext";
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { User as UserIcon, Target, SlidersHorizontal, Settings2, Mail, ShieldAlert, Trash2, Loader2, BadgeCheck, ArrowLeft } from "lucide-react";
+import { User as UserIcon, Target, SlidersHorizontal, Settings2, Mail, ShieldAlert, Trash2, Loader2, BadgeCheck, ArrowLeft, Bell, ChevronRight } from "lucide-react";
+import Link from "next/link";
 
 type Section = 'personal' | 'goals' | 'preferences' | 'account';
 
@@ -70,6 +71,24 @@ function AccountTabContent() {
               )}
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card className="shadow-sm">
+        <CardContent className="py-4">
+          <Link
+            href="/settings"
+            className="flex w-full items-center gap-3 rounded-xl px-1 py-1 text-left transition-colors hover:bg-muted/50"
+          >
+            <span className="rounded-full bg-primary/10 p-2">
+              <Bell className="h-4 w-4 text-primary" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">Notifications &amp; Reminders</span>
+              <span className="block truncate text-xs text-muted-foreground">Manage water reminders and notification settings</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </Link>
         </CardContent>
       </Card>
 
