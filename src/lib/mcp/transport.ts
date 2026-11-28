@@ -52,6 +52,7 @@ export async function authenticateToken(req: Request) {
     .from(TABLES.MCP_TOKENS)
     .select("user_id, client_id")
     .eq("access_token", token)
+    .neq("client_id", "apple-shortcut")
     .single();
     
   if (error || !data) {

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ChevronRight, Palette, Plug, Settings2, UserRound } from 'lucide-react';
 import { NotificationSettings } from '@/components/settings/NotificationSettings';
+import { AppleShortcutSetup } from '@/components/shared/AppleShortcutSetup';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ProfileProvider } from '@/lib/context/ProfileContext';
@@ -19,6 +20,8 @@ export default function SettingsPage() {
         </div>
 
         <NotificationSettings />
+
+        <AppleShortcutSetup />
 
         <Card className="shadow-sm">
           <CardHeader className="pb-3">

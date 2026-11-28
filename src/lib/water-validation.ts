@@ -117,3 +117,47 @@ export function validateWaterDateRange(start?: unknown, end?: unknown): { start:
 
   return { start, end };
 }
+
+export function parseShortcutWaterPayload(body: unknown): { amountMl: number; date?: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new WaterValidationError('Request body must be a JSON object with amount_ml (e.g. { "amount_ml": 250 })');
+  }
+  const raw = body as Record<string, unknown>;
+  const amountCandidate = raw.amount_ml ?? raw.amountMl ?? raw.amount;
+  if (amountCandidate === undefined || amountCandidate === null || amountCandidate === '') {
+    throw new WaterValidationError('amount_ml is required (e.g. { "amount_ml": 250 })');
+  }
+
+  return {
+    amountMl: validateWaterAmount(amountCandidate),
+    date: validateWaterDate(raw.date),
+  };
+}
+
+export function formatShortcutWaterResponse(params: {
+  addedMl: number;
+  date: string;
+  todayTotalMl: number;
+  targetMl: number;
+}) {
+  const safeTarget = params.targetMl > 0 ? Math.round(params.targetMl) : 2500;
+  const safeTotal = Math.max(0, Math.round(params.todayTotalMl));
+  const remainingMl = Math.max(0, safeTarget - safeTotal);
+  const totalL = (safeTotal / 1000).toFixed(2).replace(/\.?0+$/, '');
+  const targetL = (safeTarget / 1000).toFixed(2).replace(/\.?0+$/, '');
+
+  const message =
+    remainingMl === 0
+      ? `Logged ${params.addedMl} ml. Today: ${totalL} L / ${targetL} L (daily goal reached!).`
+      : `Logged ${params.addedMl} ml. Today: ${totalL} L / ${targetL} L (${remainingMl} ml left).`;
+
+  return {
+    ok: true as const,
+    added_ml: params.addedMl,
+    date: params.date,
+    today_total_ml: safeTotal,
+    target_ml: safeTarget,
+    remaining_ml: remainingMl,
+    message,
+  };
+}

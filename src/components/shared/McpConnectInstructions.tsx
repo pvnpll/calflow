@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { AppleShortcutSetup } from '@/components/shared/AppleShortcutSetup';
 
 const MCP_URL = 'https://cal-flow.vercel.app/api/mcp';
 
@@ -42,6 +43,7 @@ export function McpConnectInstructions() {
         <TabsTrigger value="chatgpt">ChatGPT</TabsTrigger>
         <TabsTrigger value="claude">Claude</TabsTrigger>
         <TabsTrigger value="gemini">Gemini</TabsTrigger>
+        <TabsTrigger value="apple-shortcut">Apple Shortcut</TabsTrigger>
       </TabsList>
 
       <TabsContent value="chatgpt" className="space-y-4">
@@ -96,6 +98,10 @@ export function McpConnectInstructions() {
             <li>Then log your meals, water and get insights!!!</li>
           </ol>
         </div>
+      </TabsContent>
+
+      <TabsContent value="apple-shortcut" className="space-y-4">
+        <AppleShortcutSetup embedded />
       </TabsContent>
     </Tabs>
   );

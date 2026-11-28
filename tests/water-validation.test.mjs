@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 
 import {
   WaterValidationError,
+  formatShortcutWaterResponse,
   isValidDateStr,
+  parseShortcutWaterPayload,
   validateWaterAmount,
   validateWaterDate,
   validateWaterDateRange,
@@ -132,5 +134,54 @@ describe('Timezone-Midnight Calendar Consistency (CF-201)', () => {
     assert.strictEqual(isValidTimezone('UTC'), true);
     assert.strictEqual(isValidTimezone('Invalid/Timezone'), false);
     assert.strictEqual(isValidTimezone(''), false);
+  });
+});
+
+describe('Apple Shortcut Water Endpoint Payload & Response', () => {
+  it('parses amount_ml, amountMl, amount, and string amounts from Shortcuts', () => {
+    assert.deepStrictEqual(parseShortcutWaterPayload({ amount_ml: 250 }), { amountMl: 250, date: undefined });
+    assert.deepStrictEqual(parseShortcutWaterPayload({ amount_ml: '500' }), { amountMl: 500, date: undefined });
+    assert.deepStrictEqual(parseShortcutWaterPayload({ amountMl: 300, date: '2026-11-28' }), {
+      amountMl: 300,
+      date: '2026-11-28',
+    });
+    assert.deepStrictEqual(parseShortcutWaterPayload({ amount: 350 }), { amountMl: 350, date: undefined });
+  });
+
+  it('rejects missing or invalid Apple Shortcut payloads with WaterValidationError', () => {
+    assert.throws(() => parseShortcutWaterPayload(null), WaterValidationError);
+    assert.throws(() => parseShortcutWaterPayload({}), WaterValidationError);
+    assert.throws(() => parseShortcutWaterPayload({ amount_ml: 0 }), WaterValidationError);
+    assert.throws(() => parseShortcutWaterPayload({ amount_ml: 20_000 }), WaterValidationError);
+    assert.throws(() => parseShortcutWaterPayload({ amount_ml: 250, date: '2026-02-31' }), WaterValidationError);
+  });
+
+  it('formats shortcut response summary with remaining ml and goal completion', () => {
+    assert.deepStrictEqual(
+      formatShortcutWaterResponse({
+        addedMl: 250,
+        date: '2026-11-28',
+        todayTotalMl: 1750,
+        targetMl: 2500,
+      }),
+      {
+        ok: true,
+        added_ml: 250,
+        date: '2026-11-28',
+        today_total_ml: 1750,
+        target_ml: 2500,
+        remaining_ml: 750,
+        message: 'Logged 250 ml. Today: 1.75 L / 2.5 L (750 ml left).',
+      },
+    );
+
+    const met = formatShortcutWaterResponse({
+      addedMl: 500,
+      date: '2026-11-28',
+      todayTotalMl: 2500,
+      targetMl: 2500,
+    });
+    assert.strictEqual(met.remaining_ml, 0);
+    assert.strictEqual(met.message, 'Logged 500 ml. Today: 2.5 L / 2.5 L (daily goal reached!).');
   });
 });
