@@ -8,8 +8,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { useProfile } from '@/lib/context/ProfileContext';
+import { createClient } from '@/lib/supabase/client';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   WATER_REMINDER_INTERVAL_LABELS,
@@ -22,12 +24,15 @@ import {
 import {
   NOTIFICATIONS_UPDATED_EVENT,
   getNotificationSupport,
+  hasBrowserPushSubscription,
   readCachedNotificationPrefs,
+  readCachedNotificationSnapshot,
   setLastWaterRemindedMs,
   showLocalWaterNotification,
   subscribeBrowserPush,
   unsubscribeBrowserPush,
   writeCachedNotificationPrefs,
+  writeCachedNotificationSnapshot,
 } from '@/lib/notifications/client';
 import type { NotificationPreferencesResponse } from '@/lib/types';
 
@@ -87,6 +92,8 @@ export function NotificationSettings() {
 
   const [prefs, setPrefs] = useState<NotificationPreferencesResponse>(INITIAL_PREFS);
   const [support, setSupport] = useState<NotificationSupport>(INITIAL_SUPPORT);
+  const [deviceSubscribed, setDeviceSubscribed] = useState<boolean | null>(null);
+  const [hydrated, setHydrated] = useState(false);
   const [quietStartInput, setQuietStartInput] = useState(DEFAULT_NOTIFICATION_PREFERENCES.quietHoursStart);
   const [quietEndInput, setQuietEndInput] = useState(DEFAULT_NOTIFICATION_PREFERENCES.quietHoursEnd);
   const [loading, setLoading] = useState(true);
@@ -104,7 +111,9 @@ export function NotificationSettings() {
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    userIdRef.current = userId;
+    if (userId) {
+      userIdRef.current = userId;
+    }
   }, [userId]);
 
   const applyPrefs = useCallback((next: NotificationPreferencesResponse) => {
@@ -139,34 +148,63 @@ export function NotificationSettings() {
     const loadPreferences = async () => {
       setLoading(true);
       try {
-        const res = await fetch('/api/notifications/preferences');
+        // Hydrate from local session + localStorage snapshot in ~1-5ms before any network or SW call.
+        const sessionRes = await createClient().auth.getSession().catch(() => null);
+        if (cancelled) return;
+
+        const sessionUserId = sessionRes?.data?.session?.user?.id ?? userIdRef.current;
+        if (sessionUserId) {
+          userIdRef.current = sessionUserId;
+          const cachedSnapshot = readCachedNotificationSnapshot(sessionUserId);
+          if (cachedSnapshot && !userEditedRef.current) {
+            applyPrefs(cachedSnapshot);
+            setHydrated(true);
+          }
+        }
+
+        const deviceSubPromise = hasBrowserPushSubscription().then((hasDeviceSub) => {
+          if (!cancelled) setDeviceSubscribed(hasDeviceSub);
+          return hasDeviceSub;
+        });
+
+        const [res] = await Promise.all([
+          fetch('/api/notifications/preferences'),
+          deviceSubPromise,
+        ]);
         if (!res.ok) {
           throw new Error('Failed to load notification preferences');
         }
         const data = (await res.json()) as NotificationPreferencesResponse;
         if (cancelled) return;
 
-        const currentUserId = userIdRef.current;
+        const currentUserId = userIdRef.current ?? sessionUserId;
         if (data.migrationPending) {
           const cached = readCachedNotificationPrefs(currentUserId) ?? readCachedNotificationPrefs();
           const merged: NotificationPreferencesResponse = cached ? { ...data, ...cached } : data;
           applyPrefs(merged);
+          writeCachedNotificationSnapshot(merged, currentUserId);
           setMigrationNotice(
             'Notification database tables are not applied yet. Changes are saved locally on this device.',
           );
         } else {
           applyPrefs(data);
           writeCachedNotificationPrefs(toPlainPreferences(data), currentUserId);
+          writeCachedNotificationSnapshot(data, currentUserId);
           setMigrationNotice(null);
         }
+        setHydrated(true);
         setSaveError(null);
       } catch {
         if (cancelled) return;
         const currentUserId = userIdRef.current;
-        const cached = readCachedNotificationPrefs(currentUserId) ?? readCachedNotificationPrefs();
+        const cached =
+          readCachedNotificationSnapshot(currentUserId) ??
+          readCachedNotificationPrefs(currentUserId) ??
+          readCachedNotificationPrefs();
         if (cached) {
           applyPrefs({ ...INITIAL_PREFS, ...cached });
         }
+        setHydrated(true);
         setSaveError('Could not load saved notification preferences from the server.');
       } finally {
         if (!cancelled) {
@@ -190,6 +228,7 @@ export function NotificationSettings() {
       }
     } else {
       writeCachedNotificationPrefs(toPlainPreferences(prefsRef.current), userId);
+      writeCachedNotificationSnapshot(prefsRef.current, userId);
     }
   }, [applyPrefs, loading, userId]);
 
@@ -206,8 +245,9 @@ export function NotificationSettings() {
         ? new Date().toISOString()
         : previous.lastWaterRemindedAt;
 
+      const effectiveUserId = userIdRef.current ?? userId;
       if (patch.waterReminderEnabled === true && !previous.waterReminderEnabled) {
-        setLastWaterRemindedMs(Date.now(), userId);
+        setLastWaterRemindedMs(Date.now(), effectiveUserId);
       }
 
       const optimistic: NotificationPreferencesResponse = {
@@ -221,6 +261,7 @@ export function NotificationSettings() {
 
       userEditedRef.current = true;
       applyPrefs(optimistic);
+      setHydrated(true);
       setSaving(true);
       setSavedFlash(false);
       setSaveError(null);
@@ -239,7 +280,8 @@ export function NotificationSettings() {
             migrationPending: true,
           };
           applyPrefs(cachedState);
-          writeCachedNotificationPrefs(toPlainPreferences(cachedState), userId);
+          writeCachedNotificationPrefs(toPlainPreferences(cachedState), effectiveUserId);
+          writeCachedNotificationSnapshot(cachedState, effectiveUserId);
           window.dispatchEvent(new CustomEvent(NOTIFICATIONS_UPDATED_EVENT, { detail: cachedState }));
           setMigrationNotice(
             'Saved locally on this device (database migration pending, so settings will not sync across devices yet).',
@@ -264,7 +306,8 @@ export function NotificationSettings() {
             : {}),
         };
         applyPrefs(saved);
-        writeCachedNotificationPrefs(toPlainPreferences(saved), userId);
+        writeCachedNotificationPrefs(toPlainPreferences(saved), effectiveUserId);
+        writeCachedNotificationSnapshot(saved, effectiveUserId);
         window.dispatchEvent(new CustomEvent(NOTIFICATIONS_UPDATED_EVENT, { detail: saved }));
         setMigrationNotice(null);
         if (options?.inlineSuccessOrWarning !== undefined) {
@@ -278,7 +321,8 @@ export function NotificationSettings() {
             migrationPending: true,
           };
           applyPrefs(cachedState);
-          writeCachedNotificationPrefs(toPlainPreferences(cachedState), userId);
+          writeCachedNotificationPrefs(toPlainPreferences(cachedState), effectiveUserId);
+          writeCachedNotificationSnapshot(cachedState, effectiveUserId);
           window.dispatchEvent(new CustomEvent(NOTIFICATIONS_UPDATED_EVENT, { detail: cachedState }));
           setMigrationNotice('Saved locally on this device while offline.');
           flashSaved();
@@ -352,6 +396,7 @@ export function NotificationSettings() {
             const subData = await subRes.json().catch(() => null);
             if (subRes.ok && typeof subData?.subscriptionCount === 'number') {
               nextSubscriptionCount = subData.subscriptionCount;
+              setDeviceSubscribed(true);
             } else if (subRes.status !== 503) {
               pushNotice = {
                 tone: 'warning',
@@ -395,6 +440,7 @@ export function NotificationSettings() {
           nextSubscriptionCount = delData.subscriptionCount;
         }
       }
+      setDeviceSubscribed(false);
     } catch {
       // Keep turning notifications off even if push endpoint cleanup fails.
     }
@@ -510,10 +556,22 @@ export function NotificationSettings() {
     void persistPreferences(patch);
   };
 
-  const masterChecked = prefs.notificationsEnabled && support.permission === 'granted';
-  const waterControlsDisabled = loading || saving || !prefs.notificationsEnabled;
+  const isInitializing = !hydrated && loading;
+  const masterChecked =
+    support.permission === 'granted' &&
+    (prefs.notificationsEnabled || (!hydrated && deviceSubscribed === true));
+  const waterControlsDisabled = isInitializing || saving || !prefs.notificationsEnabled;
+  const showWaterOptions = prefs.notificationsEnabled && prefs.waterReminderEnabled;
 
   const renderStatusBadge = () => {
+    if (isInitializing) {
+      return (
+        <Badge variant="secondary" className="gap-1.5">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          Checking…
+        </Badge>
+      );
+    }
     if (support.iosNeedsInstall) {
       return (
         <Badge
@@ -567,73 +625,89 @@ export function NotificationSettings() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between gap-4 rounded-xl border bg-muted/30 px-4 py-3">
-            <div className="min-w-0 space-y-0.5">
-              <Label htmlFor="master-notifications-toggle" className="cursor-pointer text-sm font-medium">
-                Enable notifications
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                Allow CalFlow to remind you on this device
-              </p>
+          {isInitializing ? (
+            <div className="space-y-3">
+              <Skeleton className="h-14 w-full rounded-xl" />
+              <div className="flex items-center justify-between gap-3 border-t pt-4">
+                <Skeleton className="h-9 w-40 rounded-lg" />
+                <Skeleton className="h-4 w-44" />
+              </div>
             </div>
-            <Switch
-              id="master-notifications-toggle"
-              checked={masterChecked}
-              disabled={loading || saving || support.iosNeedsInstall || !support.supported}
-              onCheckedChange={(checked) => void handleMasterToggle(checked)}
-            />
-          </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-4 rounded-xl border bg-muted/30 px-4 py-3">
+                <div className="min-w-0 space-y-0.5">
+                  <Label htmlFor="master-notifications-toggle" className="cursor-pointer text-sm font-medium">
+                    Enable notifications
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Allow CalFlow to remind you on this device
+                  </p>
+                </div>
+                <Switch
+                  id="master-notifications-toggle"
+                  checked={masterChecked}
+                  disabled={saving || support.iosNeedsInstall || !support.supported}
+                  onCheckedChange={(checked) => void handleMasterToggle(checked)}
+                />
+              </div>
 
-          {support.iosNeedsInstall && (
-            <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-              On iPhone and iPad, tap Share -&gt; Add to Home Screen, then open CalFlow from your Home Screen to enable notifications.
-            </p>
+              {support.iosNeedsInstall && (
+                <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                  On iPhone and iPad, tap Share -&gt; Add to Home Screen, then open CalFlow from your Home Screen to enable notifications.
+                </p>
+              )}
+
+              {!support.iosNeedsInstall && !support.supported && (
+                <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                  Browser notifications are not supported in this browser.
+                </p>
+              )}
+
+              {support.permission === 'denied' && !support.iosNeedsInstall && (
+                <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  Notifications are currently blocked by your browser. Allow notifications for CalFlow in site settings, then toggle again.
+                </p>
+              )}
+
+              {prefs.notificationsEnabled && support.permission === 'default' && !support.iosNeedsInstall && (
+                <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                  Notifications are enabled on your account, but this browser has not granted permission yet. Toggle Enable notifications on to allow this device.
+                </p>
+              )}
+
+              {inlineMessage && (
+                <p className={`rounded-lg border px-3 py-2 text-xs ${inlineMessageClasses[inlineMessage.tone]}`}>
+                  {inlineMessage.text}
+                </p>
+              )}
+
+              <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={testing || (!masterChecked && !(prefs.notificationsEnabled && prefs.subscriptionCount > 0))}
+                  onClick={() => void handleSendTest()}
+                  className="w-full sm:w-auto"
+                >
+                  {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  {testing ? 'Sending...' : 'Send test notification'}
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  {deviceSubscribed
+                    ? prefs.subscriptionCount > 1
+                      ? `Subscribed on this device (${prefs.subscriptionCount} devices total)`
+                      : 'Subscribed on this device (closed-app push active)'
+                    : prefs.webPushConfigured
+                      ? prefs.subscriptionCount > 0
+                        ? `Closed-app push active on ${prefs.subscriptionCount} other ${prefs.subscriptionCount === 1 ? 'device' : 'devices'}`
+                        : 'Web Push ready — enable on this device for closed-app alerts'
+                      : 'In-app reminders while CalFlow is open'}
+                </span>
+              </div>
+            </>
           )}
-
-          {!support.iosNeedsInstall && !support.supported && !loading && (
-            <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              Browser notifications are not supported in this browser.
-            </p>
-          )}
-
-          {support.permission === 'denied' && !support.iosNeedsInstall && (
-            <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              Notifications are currently blocked by your browser. Allow notifications for CalFlow in site settings, then toggle again.
-            </p>
-          )}
-
-          {prefs.notificationsEnabled && support.permission === 'default' && !support.iosNeedsInstall && (
-            <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              Notifications are enabled on your account, but this browser has not granted permission yet. Toggle Enable notifications on to allow this device.
-            </p>
-          )}
-
-          {inlineMessage && (
-            <p className={`rounded-lg border px-3 py-2 text-xs ${inlineMessageClasses[inlineMessage.tone]}`}>
-              {inlineMessage.text}
-            </p>
-          )}
-
-          <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={testing || loading || (!masterChecked && !(prefs.notificationsEnabled && prefs.subscriptionCount > 0))}
-              onClick={() => void handleSendTest()}
-              className="w-full sm:w-auto"
-            >
-              {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-              {testing ? 'Sending...' : 'Send test notification'}
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              {prefs.webPushConfigured
-                ? prefs.subscriptionCount > 0
-                  ? `Closed-app push active (${prefs.subscriptionCount} ${prefs.subscriptionCount === 1 ? 'device' : 'devices'})`
-                  : 'Web Push ready — enable on this device for closed-app alerts'
-                : 'In-app reminders while CalFlow is open'}
-            </span>
-          </div>
         </CardContent>
       </Card>
 
@@ -668,149 +742,159 @@ export function NotificationSettings() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          {!prefs.notificationsEnabled && (
-            <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              Enable notifications above first to configure and receive water reminders.
-            </p>
-          )}
-
-          {migrationNotice && (
-            <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-              {migrationNotice}
-            </p>
-          )}
-
-          {saveError && (
-            <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
-              {saveError}
-            </p>
-          )}
-
-          <div className="flex items-center justify-between gap-4 rounded-xl border bg-muted/30 px-4 py-3">
-            <div className="min-w-0 space-y-0.5">
-              <Label htmlFor="water-reminder-toggle" className="cursor-pointer text-sm font-medium">
-                Water reminder
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                Send periodic hydration reminders during the day
-              </p>
-            </div>
-            <Switch
-              id="water-reminder-toggle"
-              checked={prefs.waterReminderEnabled}
-              disabled={waterControlsDisabled}
-              onCheckedChange={(checked) => void persistPreferences({ waterReminderEnabled: checked })}
-            />
-          </div>
-
-          <div className="flex flex-col gap-2 rounded-xl border bg-muted/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-0.5">
-              <Label htmlFor="water-interval-select" className="text-sm font-medium">
-                Remind me every
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                Resets automatically when you log water
-              </p>
-            </div>
-            <Select
-              value={String(prefs.waterIntervalMinutes)}
-              items={INTERVAL_ITEMS}
-              disabled={waterControlsDisabled}
-              onValueChange={(value) => {
-                if (!value) return;
-                const nextInterval = Number(value);
-                if (isValidWaterReminderInterval(nextInterval) && nextInterval !== prefs.waterIntervalMinutes) {
-                  void persistPreferences({ waterIntervalMinutes: nextInterval });
-                }
-              }}
-            >
-              <SelectTrigger id="water-interval-select" className="w-full sm:w-48">
-                <SelectValue placeholder="Select interval" />
-              </SelectTrigger>
-              <SelectContent>
-                {WATER_REMINDER_INTERVALS.map((minutes) => (
-                  <SelectItem key={minutes} value={String(minutes)}>
-                    {WATER_REMINDER_INTERVAL_LABELS[minutes]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center justify-between gap-4 rounded-xl border bg-muted/30 px-4 py-3">
-            <div className="min-w-0 space-y-0.5">
-              <Label htmlFor="skip-goal-met-toggle" className="cursor-pointer text-sm font-medium">
-                Skip when daily goal is met
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                Pause reminders once you reach {waterTargetLiters} L for the day
-              </p>
-            </div>
-            <Switch
-              id="skip-goal-met-toggle"
-              checked={prefs.skipIfGoalMet}
-              disabled={waterControlsDisabled}
-              onCheckedChange={(checked) => void persistPreferences({ skipIfGoalMet: checked })}
-            />
-          </div>
-
-          <div className="space-y-3 rounded-xl border bg-muted/30 px-4 py-3">
-            <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0 space-y-0.5">
-                <Label htmlFor="quiet-hours-toggle" className="cursor-pointer text-sm font-medium">
-                  Quiet hours
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  Silence reminders during your rest window
+          {isInitializing ? (
+            <Skeleton className="h-14 w-full rounded-xl" />
+          ) : (
+            <>
+              {!prefs.notificationsEnabled && (
+                <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                  Enable notifications above first to turn on water reminders.
                 </p>
-              </div>
-              <Switch
-                id="quiet-hours-toggle"
-                checked={prefs.quietHoursEnabled}
-                disabled={waterControlsDisabled}
-                onCheckedChange={handleQuietHoursToggle}
-              />
-            </div>
+              )}
 
-            {prefs.quietHoursEnabled && (
-              <div className="space-y-2 border-t pt-3">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="quiet-hours-start" className="text-xs text-muted-foreground">
-                      From
-                    </Label>
-                    <Input
-                      id="quiet-hours-start"
-                      type="time"
-                      value={quietStartInput}
-                      disabled={waterControlsDisabled}
-                      aria-invalid={Boolean(timeError)}
-                      onChange={(e) => handleTimeChange('quietHoursStart', e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="quiet-hours-end" className="text-xs text-muted-foreground">
-                      To
-                    </Label>
-                    <Input
-                      id="quiet-hours-end"
-                      type="time"
-                      value={quietEndInput}
-                      disabled={waterControlsDisabled}
-                      aria-invalid={Boolean(timeError)}
-                      onChange={(e) => handleTimeChange('quietHoursEnd', e.target.value)}
-                    />
-                  </div>
-                </div>
-                {timeError && <p className="text-xs font-medium text-destructive">{timeError}</p>}
-                {!timeError && quietStartInput === quietEndInput && (
+              {migrationNotice && (
+                <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                  {migrationNotice}
+                </p>
+              )}
+
+              {saveError && (
+                <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+                  {saveError}
+                </p>
+              )}
+
+              <div className="flex items-center justify-between gap-4 rounded-xl border bg-muted/30 px-4 py-3">
+                <div className="min-w-0 space-y-0.5">
+                  <Label htmlFor="water-reminder-toggle" className="cursor-pointer text-sm font-medium">
+                    Water reminder
+                  </Label>
                   <p className="text-xs text-muted-foreground">
-                    From and To times match, so quiet hours will not pause reminders.
+                    Send periodic hydration reminders during the day
                   </p>
-                )}
+                </div>
+                <Switch
+                  id="water-reminder-toggle"
+                  checked={prefs.waterReminderEnabled}
+                  disabled={waterControlsDisabled}
+                  onCheckedChange={(checked) => void persistPreferences({ waterReminderEnabled: checked })}
+                />
               </div>
-            )}
-          </div>
+
+              {showWaterOptions && (
+                <>
+                  <div className="flex flex-col gap-2 rounded-xl border bg-muted/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-0.5">
+                      <Label htmlFor="water-interval-select" className="text-sm font-medium">
+                        Remind me every
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        Resets automatically when you log water
+                      </p>
+                    </div>
+                    <Select
+                      value={String(prefs.waterIntervalMinutes)}
+                      items={INTERVAL_ITEMS}
+                      disabled={waterControlsDisabled}
+                      onValueChange={(value) => {
+                        if (!value) return;
+                        const nextInterval = Number(value);
+                        if (isValidWaterReminderInterval(nextInterval) && nextInterval !== prefs.waterIntervalMinutes) {
+                          void persistPreferences({ waterIntervalMinutes: nextInterval });
+                        }
+                      }}
+                    >
+                      <SelectTrigger id="water-interval-select" className="w-full sm:w-48">
+                        <SelectValue placeholder="Select interval" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {WATER_REMINDER_INTERVALS.map((minutes) => (
+                          <SelectItem key={minutes} value={String(minutes)}>
+                            {WATER_REMINDER_INTERVAL_LABELS[minutes]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 rounded-xl border bg-muted/30 px-4 py-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <Label htmlFor="skip-goal-met-toggle" className="cursor-pointer text-sm font-medium">
+                        Skip when daily goal is met
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        Pause reminders once you reach {waterTargetLiters} L for the day
+                      </p>
+                    </div>
+                    <Switch
+                      id="skip-goal-met-toggle"
+                      checked={prefs.skipIfGoalMet}
+                      disabled={waterControlsDisabled}
+                      onCheckedChange={(checked) => void persistPreferences({ skipIfGoalMet: checked })}
+                    />
+                  </div>
+
+                  <div className="space-y-3 rounded-xl border bg-muted/30 px-4 py-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="min-w-0 space-y-0.5">
+                        <Label htmlFor="quiet-hours-toggle" className="cursor-pointer text-sm font-medium">
+                          Quiet hours
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          Silence reminders during your rest window
+                        </p>
+                      </div>
+                      <Switch
+                        id="quiet-hours-toggle"
+                        checked={prefs.quietHoursEnabled}
+                        disabled={waterControlsDisabled}
+                        onCheckedChange={handleQuietHoursToggle}
+                      />
+                    </div>
+
+                    {prefs.quietHoursEnabled && (
+                      <div className="space-y-2 border-t pt-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="space-y-1.5">
+                            <Label htmlFor="quiet-hours-start" className="text-xs text-muted-foreground">
+                              From
+                            </Label>
+                            <Input
+                              id="quiet-hours-start"
+                              type="time"
+                              value={quietStartInput}
+                              disabled={waterControlsDisabled}
+                              aria-invalid={Boolean(timeError)}
+                              onChange={(e) => handleTimeChange('quietHoursStart', e.target.value)}
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="quiet-hours-end" className="text-xs text-muted-foreground">
+                              To
+                            </Label>
+                            <Input
+                              id="quiet-hours-end"
+                              type="time"
+                              value={quietEndInput}
+                              disabled={waterControlsDisabled}
+                              aria-invalid={Boolean(timeError)}
+                              onChange={(e) => handleTimeChange('quietHoursEnd', e.target.value)}
+                            />
+                          </div>
+                        </div>
+                        {timeError && <p className="text-xs font-medium text-destructive">{timeError}</p>}
+                        {!timeError && quietStartInput === quietEndInput && (
+                          <p className="text-xs text-muted-foreground">
+                            From and To times match, so quiet hours will not pause reminders.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </>
+          )}
         </CardContent>
       </Card>
     </div>

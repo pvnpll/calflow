@@ -1,11 +1,13 @@
 'use client';
 
 import type { NotificationPreferences } from '@/lib/notification-validation';
+import type { NotificationPreferencesResponse } from '@/lib/types';
 
 export const NOTIFICATIONS_UPDATED_EVENT = 'calflow:notifications-updated';
 export const WATER_LOGGED_EVENT = 'calflow:water-logged';
 
 const PREFS_CACHE_PREFIX = 'calflow_notification_prefs';
+const SNAPSHOT_CACHE_PREFIX = 'calflow_notification_snapshot';
 const LAST_REMINDED_PREFIX = 'calflow_last_water_reminded_ms';
 const LAST_WATER_LOG_PREFIX = 'calflow_last_water_log_ms';
 
@@ -105,6 +107,23 @@ export async function unsubscribeBrowserPush(): Promise<string | null> {
   return endpoint;
 }
 
+export async function hasBrowserPushSubscription(): Promise<boolean> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+    return false;
+  }
+  try {
+    const registration = await Promise.race([
+      navigator.serviceWorker.getRegistration(),
+      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 1000)),
+    ]);
+    if (!registration) return false;
+    const sub = await registration.pushManager.getSubscription();
+    return Boolean(sub);
+  } catch {
+    return false;
+  }
+}
+
 export async function showLocalWaterNotification(payload: {
   title: string;
   body: string;
@@ -177,6 +196,31 @@ export function writeCachedNotificationPrefs(
 ): void {
   try {
     localStorage.setItem(scopedKey(PREFS_CACHE_PREFIX, userId), JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function readCachedNotificationSnapshot(
+  userId?: string | null,
+): NotificationPreferencesResponse | null {
+  if (!userId) return null;
+  try {
+    const raw = localStorage.getItem(scopedKey(SNAPSHOT_CACHE_PREFIX, userId));
+    if (!raw) return null;
+    return JSON.parse(raw) as NotificationPreferencesResponse;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedNotificationSnapshot(
+  snapshot: NotificationPreferencesResponse,
+  userId?: string | null,
+): void {
+  if (!userId) return;
+  try {
+    localStorage.setItem(scopedKey(SNAPSHOT_CACHE_PREFIX, userId), JSON.stringify(snapshot));
   } catch {
     // ignore storage errors
   }

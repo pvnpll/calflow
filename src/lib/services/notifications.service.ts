@@ -90,31 +90,30 @@ export async function getPushSubscriptionCount(userId: string): Promise<{ count:
 
 export async function getNotificationPreferences(userId: string): Promise<NotificationPreferencesResponse> {
   const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from(TABLES.NOTIFICATION_PREFERENCES)
-    .select('*')
-    .eq('user_id', userId)
-    .maybeSingle();
+  const [prefRes, subMeta] = await Promise.all([
+    supabase
+      .from(TABLES.NOTIFICATION_PREFERENCES)
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle(),
+    getPushSubscriptionCount(userId),
+  ]);
 
-  let migrationPending = false;
-  if (error) {
-    if (isMissingTableError(error)) {
+  let migrationPending = subMeta.migrationPending;
+  if (prefRes.error) {
+    if (isMissingTableError(prefRes.error)) {
       migrationPending = true;
     } else {
-      throw error;
+      throw prefRes.error;
     }
   }
 
-  const subMeta = migrationPending
-    ? { count: 0, migrationPending: true }
-    : await getPushSubscriptionCount(userId);
-
   return {
-    ...fromDbPreferences(data),
+    ...fromDbPreferences(prefRes.data),
     subscriptionCount: subMeta.count,
     webPushConfigured: isWebPushConfigured(),
     vapidPublicKey: getVapidPublicKey(),
-    migrationPending: migrationPending || subMeta.migrationPending,
+    migrationPending,
   };
 }
 
