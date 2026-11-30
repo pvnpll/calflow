@@ -1,6 +1,7 @@
 'use client';
 
 import type { NotificationPreferences } from '@/lib/notification-validation';
+import { isIosUserAgent, readBrowserPwaEnvironment } from '@/lib/pwa-install';
 import type { NotificationPreferencesResponse } from '@/lib/types';
 
 export const NOTIFICATIONS_UPDATED_EVENT = 'calflow:notifications-updated';
@@ -29,15 +30,9 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuf
 
 export function isIosNonStandalone(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  const isIos =
-    /iPad|iPhone|iPod/.test(ua) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (!isIos) return false;
-  const standalone =
-    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
-    window.matchMedia?.('(display-mode: standalone)').matches === true;
-  return !standalone;
+  const env = readBrowserPwaEnvironment();
+  if (!isIosUserAgent(env.userAgent, env.platform, env.maxTouchPoints)) return false;
+  return !(env.matchMediaStandalone || env.navigatorStandalone);
 }
 
 export function getNotificationSupport(): {

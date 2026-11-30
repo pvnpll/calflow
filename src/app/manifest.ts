@@ -2,6 +2,7 @@ import { MetadataRoute } from 'next'
  
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: '/dashboard',
     name: 'CalFlow',
     short_name: 'CalFlow',
     description: 'AI-powered nutrition tracking',

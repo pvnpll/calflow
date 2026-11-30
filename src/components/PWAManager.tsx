@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { PwaInstallPrompt } from '@/components/pwa/PwaInstallPrompt';
 
 export function PWAManager() {
   useEffect(() => {
@@ -25,5 +26,5 @@ export function PWAManager() {
     };
   }, []);
 
-  return null;
+  return <PwaInstallPrompt />;
 }
