@@ -2,6 +2,7 @@
 
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
+  type MealReminderSlot,
   type NotificationPreferences,
 } from '@/lib/notification-validation';
 import { isIosUserAgent, readBrowserPwaEnvironment } from '@/lib/pwa-install';
@@ -269,17 +270,24 @@ export function recordWaterActivityMs(ms: number = Date.now(), userId?: string |
   }
 }
 
-export function getLastMealRemindedDate(userId?: string | null): string | null {
+export function getLastMealRemindedDate(
+  slot: MealReminderSlot,
+  userId?: string | null,
+): string | null {
   try {
-    return localStorage.getItem(scopedKey(LAST_MEAL_DATE_PREFIX, userId)) || null;
+    return localStorage.getItem(scopedKey(`${LAST_MEAL_DATE_PREFIX}:${slot}`, userId)) || null;
   } catch {
     return null;
   }
 }
 
-export function setLastMealRemindedDate(dateStr: string, userId?: string | null): void {
+export function setLastMealRemindedDate(
+  slot: MealReminderSlot,
+  dateStr: string,
+  userId?: string | null,
+): void {
   try {
-    localStorage.setItem(scopedKey(LAST_MEAL_DATE_PREFIX, userId), dateStr);
+    localStorage.setItem(scopedKey(`${LAST_MEAL_DATE_PREFIX}:${slot}`, userId), dateStr);
   } catch {
     // ignore
   }

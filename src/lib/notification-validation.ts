@@ -1,4 +1,13 @@
 export type WaterReminderIntervalMinutes = 30 | 60 | 90 | 120 | 180 | 240;
+export type MealReminderSlot = 'breakfast' | 'lunch' | 'dinner';
+
+export const MEAL_REMINDER_SLOTS: readonly MealReminderSlot[] = [
+  'breakfast',
+  'lunch',
+  'dinner',
+] as const;
+
+export const MEAL_REMINDER_WINDOW_MINUTES = 120;
 
 export interface NotificationPreferences {
   notificationsEnabled: boolean;
@@ -9,9 +18,15 @@ export interface NotificationPreferences {
   quietHoursEnd: string;
   skipIfGoalMet: boolean;
   lastWaterRemindedAt: string | null;
-  mealReminderEnabled: boolean;
-  mealReminderTime: string;
-  lastMealRemindedDate: string | null;
+  breakfastReminderEnabled: boolean;
+  breakfastReminderTime: string;
+  lastBreakfastRemindedDate: string | null;
+  lunchReminderEnabled: boolean;
+  lunchReminderTime: string;
+  lastLunchRemindedDate: string | null;
+  dinnerReminderEnabled: boolean;
+  dinnerReminderTime: string;
+  lastDinnerRemindedDate: string | null;
 }
 
 export interface PushSubscriptionInput {
@@ -40,6 +55,43 @@ export const WATER_REMINDER_INTERVAL_LABELS: Record<WaterReminderIntervalMinutes
   240: 'Every 4 hours',
 };
 
+export const MEAL_SLOT_CONFIG: Record<
+  MealReminderSlot,
+  {
+    label: string;
+    defaultTime: string;
+    enabledKey: 'breakfastReminderEnabled' | 'lunchReminderEnabled' | 'dinnerReminderEnabled';
+    timeKey: 'breakfastReminderTime' | 'lunchReminderTime' | 'dinnerReminderTime';
+    lastDateKey: 'lastBreakfastRemindedDate' | 'lastLunchRemindedDate' | 'lastDinnerRemindedDate';
+    actionTitle: string;
+  }
+> = {
+  breakfast: {
+    label: 'Breakfast',
+    defaultTime: '10:00',
+    enabledKey: 'breakfastReminderEnabled',
+    timeKey: 'breakfastReminderTime',
+    lastDateKey: 'lastBreakfastRemindedDate',
+    actionTitle: 'Log breakfast',
+  },
+  lunch: {
+    label: 'Lunch',
+    defaultTime: '15:00',
+    enabledKey: 'lunchReminderEnabled',
+    timeKey: 'lunchReminderTime',
+    lastDateKey: 'lastLunchRemindedDate',
+    actionTitle: 'Log lunch',
+  },
+  dinner: {
+    label: 'Dinner',
+    defaultTime: '22:00',
+    enabledKey: 'dinnerReminderEnabled',
+    timeKey: 'dinnerReminderTime',
+    lastDateKey: 'lastDinnerRemindedDate',
+    actionTitle: 'Log dinner',
+  },
+};
+
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   notificationsEnabled: false,
   waterReminderEnabled: false,
@@ -49,9 +101,15 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   quietHoursEnd: '08:00',
   skipIfGoalMet: true,
   lastWaterRemindedAt: null,
-  mealReminderEnabled: true,
-  mealReminderTime: '22:00',
-  lastMealRemindedDate: null,
+  breakfastReminderEnabled: true,
+  breakfastReminderTime: '10:00',
+  lastBreakfastRemindedDate: null,
+  lunchReminderEnabled: true,
+  lunchReminderTime: '15:00',
+  lastLunchRemindedDate: null,
+  dinnerReminderEnabled: true,
+  dinnerReminderTime: '22:00',
+  lastDinnerRemindedDate: null,
 };
 
 const HHMM_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -67,6 +125,10 @@ export class NotificationValidationError extends Error {
 
 export function isValidHHMM(value: unknown): value is string {
   return typeof value === 'string' && HHMM_RE.test(value);
+}
+
+export function isMealReminderSlot(value: unknown): value is MealReminderSlot {
+  return value === 'breakfast' || value === 'lunch' || value === 'dinner';
 }
 
 export function isValidWaterReminderInterval(value: unknown): value is WaterReminderIntervalMinutes {
@@ -85,7 +147,13 @@ function assertBoolean(value: unknown, field: string): boolean {
 }
 
 export type NotificationPreferencesUpdate = Partial<
-  Omit<NotificationPreferences, 'lastWaterRemindedAt' | 'lastMealRemindedDate'>
+  Omit<
+    NotificationPreferences,
+    | 'lastWaterRemindedAt'
+    | 'lastBreakfastRemindedDate'
+    | 'lastLunchRemindedDate'
+    | 'lastDinnerRemindedDate'
+  >
 >;
 
 export function validateNotificationPreferences(
@@ -134,14 +202,18 @@ export function validateNotificationPreferences(
   if (raw.skipIfGoalMet !== undefined) {
     out.skipIfGoalMet = assertBoolean(raw.skipIfGoalMet, 'skipIfGoalMet');
   }
-  if (raw.mealReminderEnabled !== undefined) {
-    out.mealReminderEnabled = assertBoolean(raw.mealReminderEnabled, 'mealReminderEnabled');
-  }
-  if (raw.mealReminderTime !== undefined) {
-    if (!isValidHHMM(raw.mealReminderTime)) {
-      throw new NotificationValidationError('mealReminderTime must be a valid 24-hour HH:MM string');
+
+  for (const slot of MEAL_REMINDER_SLOTS) {
+    const { enabledKey, timeKey } = MEAL_SLOT_CONFIG[slot];
+    if (raw[enabledKey] !== undefined) {
+      out[enabledKey] = assertBoolean(raw[enabledKey], enabledKey);
     }
-    out.mealReminderTime = raw.mealReminderTime;
+    if (raw[timeKey] !== undefined) {
+      if (!isValidHHMM(raw[timeKey])) {
+        throw new NotificationValidationError(`${timeKey} must be a valid 24-hour HH:MM string`);
+      }
+      out[timeKey] = raw[timeKey];
+    }
   }
 
   if (Object.keys(out).length === 0) {
@@ -343,73 +415,168 @@ export function formatWaterReminderNotification({
   };
 }
 
-export interface MealReminderEvaluation {
+export interface MealSlotReminderEvaluation {
   due: boolean;
-  reason: 'disabled' | 'already_reminded_today' | 'meals_logged' | 'before_time' | 'due';
+  reason:
+    | 'disabled'
+    | 'already_reminded_today'
+    | 'meal_logged'
+    | 'before_time'
+    | 'window_elapsed'
+    | 'due';
+}
+
+function normalizeLoggedMealTypes(loggedMealTypes: Iterable<string>): Set<string> {
+  const set = new Set<string>();
+  for (const item of loggedMealTypes) {
+    if (typeof item === 'string' && item.trim()) {
+      set.add(item.trim().toLowerCase());
+    }
+  }
+  return set;
 }
 
 /**
- * Pure daily end-of-day meal reminder evaluation shared by cron dispatch and in-app scheduler.
+ * Evaluates a single meal slot reminder (breakfast, lunch, or dinner).
+ * Fires once per local day inside [targetTime - grace, targetTime + windowMinutes]
+ * as long as no meal with that `meal_type` has been logged today.
  */
-export function isMealReminderDue({
+export function isMealSlotReminderDue({
+  slot,
   prefs,
   now = new Date(),
   timeZone,
   localDate,
-  mealsLoggedCount,
+  loggedMealTypes,
   graceMs = 0,
+  windowMinutes = MEAL_REMINDER_WINDOW_MINUTES,
 }: {
+  slot: MealReminderSlot;
   prefs: Pick<
     NotificationPreferences,
-    'notificationsEnabled' | 'mealReminderEnabled' | 'mealReminderTime' | 'lastMealRemindedDate'
+    | 'notificationsEnabled'
+    | 'breakfastReminderEnabled'
+    | 'breakfastReminderTime'
+    | 'lastBreakfastRemindedDate'
+    | 'lunchReminderEnabled'
+    | 'lunchReminderTime'
+    | 'lastLunchRemindedDate'
+    | 'dinnerReminderEnabled'
+    | 'dinnerReminderTime'
+    | 'lastDinnerRemindedDate'
   >;
   now?: Date;
   timeZone?: string;
   localDate: string;
-  mealsLoggedCount: number;
+  loggedMealTypes: Iterable<string>;
   graceMs?: number;
-}): MealReminderEvaluation {
-  if (!prefs.notificationsEnabled || !prefs.mealReminderEnabled) {
+  windowMinutes?: number;
+}): MealSlotReminderEvaluation {
+  const config = MEAL_SLOT_CONFIG[slot];
+  if (!prefs.notificationsEnabled || !prefs[config.enabledKey]) {
     return { due: false, reason: 'disabled' };
   }
 
-  if (prefs.lastMealRemindedDate === localDate) {
+  if (prefs[config.lastDateKey] === localDate) {
     return { due: false, reason: 'already_reminded_today' };
   }
 
-  if (mealsLoggedCount > 0) {
-    return { due: false, reason: 'meals_logged' };
+  const logged = normalizeLoggedMealTypes(loggedMealTypes);
+  if (logged.has(slot)) {
+    return { due: false, reason: 'meal_logged' };
   }
 
-  const reminderTime = isValidHHMM(prefs.mealReminderTime)
-    ? prefs.mealReminderTime
-    : DEFAULT_NOTIFICATION_PREFERENCES.mealReminderTime;
+  const reminderTime = isValidHHMM(prefs[config.timeKey])
+    ? prefs[config.timeKey]
+    : config.defaultTime;
   const targetMinutes = parseMinutes(reminderTime);
   const graceMinutes = Math.floor(Math.max(0, graceMs) / 60_000);
-  const effectiveTargetMinutes = Math.max(0, targetMinutes - graceMinutes);
+  const effectiveStart = Math.max(0, targetMinutes - graceMinutes);
+  const effectiveEnd = Math.min(1439, targetMinutes + Math.max(15, windowMinutes));
   const currentMinutes = getLocalMinutesOfDay(now, timeZone);
 
-  if (currentMinutes < effectiveTargetMinutes) {
+  if (currentMinutes < effectiveStart) {
     return { due: false, reason: 'before_time' };
+  }
+  if (currentMinutes > effectiveEnd) {
+    return { due: false, reason: 'window_elapsed' };
   }
 
   return { due: true, reason: 'due' };
 }
 
-export function formatMealReminderNotification(): {
+const MEAL_COPY_VARIANTS: Record<MealReminderSlot, ReadonlyArray<{ title: string; body: string }>> = {
+  breakfast: [
+    {
+      title: '🍳 Morning fuel check!',
+      body: 'Your coffee called — it wants real breakfast on your log too. Takes 10 seconds!',
+    },
+    {
+      title: '☕ Breakfast roll call',
+      body: 'Running on morning ambition or actual food? Log your breakfast in CalFlow!',
+    },
+    {
+      title: '🥞 Plot twist: breakfast counts',
+      body: 'Zero breakfast logged yet! Drop in your morning bite before lunch steals the show.',
+    },
+  ],
+  lunch: [
+    {
+      title: '🥗 Midday plate check!',
+      body: "Your stomach remembers lunch — your CalFlow log doesn't yet. Add it in two taps!",
+    },
+    {
+      title: "🍱 Lunch O'Clock check-in",
+      body: "Running on vibes isn't macro-tracked yet. Log today's lunch before the afternoon slump!",
+    },
+    {
+      title: '🌮 Did lunch happen today?',
+      body: 'Beat the afternoon memory fog — log lunch while you still remember every bite!',
+    },
+  ],
+  dinner: [
+    {
+      title: '🍽️ Final boss: Dinner log',
+      body: "Today's story needs its final chapter. Log dinner before midnight resets the scoreboard!",
+    },
+    {
+      title: '🌙 Night owl meal check',
+      body: "No dinner logged yet — don't let sneaky evening bites go undocumented.",
+    },
+    {
+      title: '🍲 10-second bedtime quest',
+      body: "Toss dinner into CalFlow and wrap up today's nutrition ring cleanly!",
+    },
+  ],
+};
+
+function variantIndexForDate(localDate?: string): number {
+  if (!localDate) return 0;
+  const numeric = Number(localDate.replace(/-/g, ''));
+  return Number.isFinite(numeric) ? Math.abs(numeric) : 0;
+}
+
+export function formatMealSlotReminderNotification(
+  slot: MealReminderSlot,
+  localDate?: string,
+): {
   title: string;
   body: string;
   tag: string;
   url: string;
   actions: Array<{ action: string; title: string }>;
 } {
+  const variants = MEAL_COPY_VARIANTS[slot];
+  const copy = variants[variantIndexForDate(localDate) % variants.length];
+  const { actionTitle } = MEAL_SLOT_CONFIG[slot];
+
   return {
-    title: "Don't forget today's meals",
-    body: "You haven't logged any meals for today yet. Take a minute to add them in CalFlow.",
-    tag: 'calflow-meal-reminder',
+    title: copy.title,
+    body: copy.body,
+    tag: `calflow-meal-${slot}`,
     url: '/meals',
     actions: [
-      { action: 'open-meals', title: 'Add meals' },
+      { action: 'open-meals', title: actionTitle },
       { action: 'open-app', title: 'Open CalFlow' },
     ],
   };

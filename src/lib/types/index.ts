@@ -167,6 +167,7 @@ export interface ToolResponse<T> {
 
 export type {
   WaterReminderIntervalMinutes,
+  MealReminderSlot,
   NotificationPreferences,
   NotificationPreferencesUpdate,
   PushSubscriptionInput,

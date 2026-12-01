@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
+  MEAL_REMINDER_SLOTS,
   NotificationValidationError,
   WATER_REMINDER_INTERVALS,
-  formatMealReminderNotification,
+  formatMealSlotReminderNotification,
   formatWaterReminderNotification,
-  isMealReminderDue,
+  isMealSlotReminderDue,
   isWithinQuietHours,
   isWaterReminderDue,
   validateNotificationPreferences,
@@ -407,116 +408,158 @@ describe('Water Reminder Notification Formatting', () => {
   });
 });
 
-describe('Meal Reminder Preferences & Scheduling', () => {
-  const baseMealPrefs = {
+describe('Meal Slot Reminder Preferences & Scheduling', () => {
+  const basePrefs = {
+    ...DEFAULT_NOTIFICATION_PREFERENCES,
     notificationsEnabled: true,
-    mealReminderEnabled: true,
-    mealReminderTime: '22:00',
-    lastMealRemindedDate: null,
   };
 
-  it('defaults mealReminderEnabled to true and mealReminderTime to 22:00', () => {
-    assert.strictEqual(DEFAULT_NOTIFICATION_PREFERENCES.mealReminderEnabled, true);
-    assert.strictEqual(DEFAULT_NOTIFICATION_PREFERENCES.mealReminderTime, '22:00');
-    assert.strictEqual(DEFAULT_NOTIFICATION_PREFERENCES.lastMealRemindedDate, null);
+  it('defaults breakfast (10:00), lunch (15:00), and dinner (22:00) reminders to enabled', () => {
+    assert.deepStrictEqual(MEAL_REMINDER_SLOTS, ['breakfast', 'lunch', 'dinner']);
+    assert.strictEqual(DEFAULT_NOTIFICATION_PREFERENCES.breakfastReminderEnabled, true);
+    assert.strictEqual(DEFAULT_NOTIFICATION_PREFERENCES.breakfastReminderTime, '10:00');
+    assert.strictEqual(DEFAULT_NOTIFICATION_PREFERENCES.lunchReminderEnabled, true);
+    assert.strictEqual(DEFAULT_NOTIFICATION_PREFERENCES.lunchReminderTime, '15:00');
+    assert.strictEqual(DEFAULT_NOTIFICATION_PREFERENCES.dinnerReminderEnabled, true);
+    assert.strictEqual(DEFAULT_NOTIFICATION_PREFERENCES.dinnerReminderTime, '22:00');
   });
 
-  it('validates mealReminderEnabled and mealReminderTime', () => {
+  it('validates breakfast, lunch, and dinner reminder toggles and HH:MM times', () => {
     assert.deepStrictEqual(
-      validateNotificationPreferences({ mealReminderEnabled: false, mealReminderTime: '21:30' }),
-      { mealReminderEnabled: false, mealReminderTime: '21:30' },
+      validateNotificationPreferences({
+        breakfastReminderEnabled: false,
+        breakfastReminderTime: '09:30',
+        lunchReminderTime: '14:15',
+        dinnerReminderEnabled: true,
+        dinnerReminderTime: '21:45',
+      }),
+      {
+        breakfastReminderEnabled: false,
+        breakfastReminderTime: '09:30',
+        lunchReminderTime: '14:15',
+        dinnerReminderEnabled: true,
+        dinnerReminderTime: '21:45',
+      },
     );
 
     assert.throws(
-      () => validateNotificationPreferences({ mealReminderEnabled: 'yes' }),
+      () => validateNotificationPreferences({ breakfastReminderEnabled: 'yes' }),
       NotificationValidationError,
     );
     assert.throws(
-      () => validateNotificationPreferences({ mealReminderTime: '25:00' }),
+      () => validateNotificationPreferences({ lunchReminderTime: '25:00' }),
       NotificationValidationError,
     );
     assert.throws(
-      () => validateNotificationPreferences({ mealReminderTime: '9:30' }),
+      () => validateNotificationPreferences({ dinnerReminderTime: '9:30' }),
       NotificationValidationError,
     );
   });
 
-  it('evaluates disabled, already_reminded_today, meals_logged, before_time, and due', () => {
+  it('evaluates each meal slot independently by time window, logged meal_type, and daily dedup', () => {
+    // 10:00 IST (04:30 UTC): breakfast is due, lunch and dinner are before_time
+    const atTenAmIst = new Date('2026-12-01T04:30:00.000Z');
     assert.deepStrictEqual(
-      isMealReminderDue({
-        prefs: { ...baseMealPrefs, notificationsEnabled: false },
-        now: new Date('2026-12-01T17:00:00.000Z'), // 22:30 IST
+      isMealSlotReminderDue({
+        slot: 'breakfast',
+        prefs: basePrefs,
+        now: atTenAmIst,
         timeZone: 'Asia/Kolkata',
         localDate: '2026-12-01',
-        mealsLoggedCount: 0,
+        loggedMealTypes: [],
       }),
-      { due: false, reason: 'disabled' },
+      { due: true, reason: 'due' },
     );
-
     assert.deepStrictEqual(
-      isMealReminderDue({
-        prefs: { ...baseMealPrefs, mealReminderEnabled: false },
-        now: new Date('2026-12-01T17:00:00.000Z'),
+      isMealSlotReminderDue({
+        slot: 'lunch',
+        prefs: basePrefs,
+        now: atTenAmIst,
         timeZone: 'Asia/Kolkata',
         localDate: '2026-12-01',
-        mealsLoggedCount: 0,
-      }),
-      { due: false, reason: 'disabled' },
-    );
-
-    assert.deepStrictEqual(
-      isMealReminderDue({
-        prefs: { ...baseMealPrefs, lastMealRemindedDate: '2026-12-01' },
-        now: new Date('2026-12-01T17:00:00.000Z'),
-        timeZone: 'Asia/Kolkata',
-        localDate: '2026-12-01',
-        mealsLoggedCount: 0,
-      }),
-      { due: false, reason: 'already_reminded_today' },
-    );
-
-    assert.deepStrictEqual(
-      isMealReminderDue({
-        prefs: baseMealPrefs,
-        now: new Date('2026-12-01T17:00:00.000Z'),
-        timeZone: 'Asia/Kolkata',
-        localDate: '2026-12-01',
-        mealsLoggedCount: 1,
-      }),
-      { due: false, reason: 'meals_logged' },
-    );
-
-    // 16:20 UTC = 21:50 IST (before 22:00 even with 5m grace)
-    assert.deepStrictEqual(
-      isMealReminderDue({
-        prefs: baseMealPrefs,
-        now: new Date('2026-12-01T16:20:00.000Z'),
-        timeZone: 'Asia/Kolkata',
-        localDate: '2026-12-01',
-        mealsLoggedCount: 0,
-        graceMs: 5 * 60_000,
+        loggedMealTypes: [],
       }),
       { due: false, reason: 'before_time' },
     );
 
-    // 16:26 UTC = 21:56 IST (within 5m cron grace of 22:00)
+    // Breakfast already logged -> skipped even inside 10 AM window
     assert.deepStrictEqual(
-      isMealReminderDue({
-        prefs: baseMealPrefs,
-        now: new Date('2026-12-01T16:26:00.000Z'),
+      isMealSlotReminderDue({
+        slot: 'breakfast',
+        prefs: basePrefs,
+        now: atTenAmIst,
         timeZone: 'Asia/Kolkata',
         localDate: '2026-12-01',
-        mealsLoggedCount: 0,
+        loggedMealTypes: ['breakfast'],
+      }),
+      { due: false, reason: 'meal_logged' },
+    );
+
+    // 15:00 IST (09:30 UTC): breakfast window (10:00+2h) has elapsed, lunch is due
+    const atThreePmIst = new Date('2026-12-01T09:30:00.000Z');
+    assert.deepStrictEqual(
+      isMealSlotReminderDue({
+        slot: 'breakfast',
+        prefs: basePrefs,
+        now: atThreePmIst,
+        timeZone: 'Asia/Kolkata',
+        localDate: '2026-12-01',
+        loggedMealTypes: [],
+      }),
+      { due: false, reason: 'window_elapsed' },
+    );
+    assert.deepStrictEqual(
+      isMealSlotReminderDue({
+        slot: 'lunch',
+        prefs: basePrefs,
+        now: atThreePmIst,
+        timeZone: 'Asia/Kolkata',
+        localDate: '2026-12-01',
+        loggedMealTypes: ['breakfast'],
+      }),
+      { due: true, reason: 'due' },
+    );
+
+    // 21:56 IST (16:26 UTC): dinner 22:00 due within 5m cron grace; skipped if already reminded today
+    const nearTenPmIst = new Date('2026-12-01T16:26:00.000Z');
+    assert.deepStrictEqual(
+      isMealSlotReminderDue({
+        slot: 'dinner',
+        prefs: basePrefs,
+        now: nearTenPmIst,
+        timeZone: 'Asia/Kolkata',
+        localDate: '2026-12-01',
+        loggedMealTypes: ['breakfast', 'lunch'],
         graceMs: 5 * 60_000,
       }),
       { due: true, reason: 'due' },
     );
+    assert.deepStrictEqual(
+      isMealSlotReminderDue({
+        slot: 'dinner',
+        prefs: { ...basePrefs, lastDinnerRemindedDate: '2026-12-01' },
+        now: nearTenPmIst,
+        timeZone: 'Asia/Kolkata',
+        localDate: '2026-12-01',
+        loggedMealTypes: [],
+      }),
+      { due: false, reason: 'already_reminded_today' },
+    );
   });
 
-  it('formats meal reminder payload pointing to /meals', () => {
-    const payload = formatMealReminderNotification();
-    assert.strictEqual(payload.url, '/meals');
-    assert.strictEqual(payload.tag, 'calflow-meal-reminder');
-    assert.ok(payload.actions.every((a) => a.action !== 'log-water-250'));
+  it('formats distinct playful meal reminder payloads per slot pointing to /meals', () => {
+    const breakfast = formatMealSlotReminderNotification('breakfast', '2026-12-01');
+    const lunch = formatMealSlotReminderNotification('lunch', '2026-12-01');
+    const dinner = formatMealSlotReminderNotification('dinner', '2026-12-01');
+
+    assert.notStrictEqual(breakfast.title, lunch.title);
+    assert.notStrictEqual(lunch.title, dinner.title);
+    assert.notStrictEqual(breakfast.tag, lunch.tag);
+    assert.strictEqual(breakfast.url, '/meals');
+    assert.strictEqual(lunch.url, '/meals');
+    assert.strictEqual(dinner.url, '/meals');
+    assert.strictEqual(breakfast.actions[0].title, 'Log breakfast');
+    assert.strictEqual(lunch.actions[0].title, 'Log lunch');
+    assert.strictEqual(dinner.actions[0].title, 'Log dinner');
   });
 });

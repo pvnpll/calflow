@@ -7,10 +7,12 @@ import { getActiveGoals } from '@/lib/services/goals.service';
 import { isValidDateStr } from '@/lib/water-validation';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
+  MEAL_REMINDER_SLOTS,
+  MEAL_SLOT_CONFIG,
   NotificationValidationError,
-  formatMealReminderNotification,
+  formatMealSlotReminderNotification,
   formatWaterReminderNotification,
-  isMealReminderDue,
+  isMealSlotReminderDue,
   isValidHHMM,
   isValidWaterReminderInterval,
   isWaterReminderDue,
@@ -24,10 +26,32 @@ import {
   type WebPushPayload,
 } from '@/lib/notifications/push';
 import type {
+  MealReminderSlot,
   NotificationPreferences,
   NotificationPreferencesResponse,
   WaterReminderIntervalMinutes,
 } from '@/lib/types';
+
+const MEAL_DB_COLUMNS: Record<
+  MealReminderSlot,
+  { enabledCol: string; timeCol: string; lastDateCol: string }
+> = {
+  breakfast: {
+    enabledCol: 'breakfast_reminder_enabled',
+    timeCol: 'breakfast_reminder_time',
+    lastDateCol: 'last_breakfast_reminded_date',
+  },
+  lunch: {
+    enabledCol: 'lunch_reminder_enabled',
+    timeCol: 'lunch_reminder_time',
+    lastDateCol: 'last_lunch_reminded_date',
+  },
+  dinner: {
+    enabledCol: 'dinner_reminder_enabled',
+    timeCol: 'dinner_reminder_time',
+    lastDateCol: 'last_dinner_reminded_date',
+  },
+};
 
 function isMissingTableError(error: any): boolean {
   const code = error?.code;
@@ -58,16 +82,38 @@ function fromDbPreferences(row: any): NotificationPreferences {
         ? row.skip_if_goal_met
         : DEFAULT_NOTIFICATION_PREFERENCES.skipIfGoalMet,
     lastWaterRemindedAt: row.last_water_reminded_at ?? null,
-    mealReminderEnabled:
-      typeof row.meal_reminder_enabled === 'boolean'
-        ? row.meal_reminder_enabled
-        : DEFAULT_NOTIFICATION_PREFERENCES.mealReminderEnabled,
-    mealReminderTime: isValidHHMM(row.meal_reminder_time)
-      ? row.meal_reminder_time
-      : DEFAULT_NOTIFICATION_PREFERENCES.mealReminderTime,
-    lastMealRemindedDate:
-      typeof row.last_meal_reminded_date === 'string'
-        ? row.last_meal_reminded_date.slice(0, 10)
+    breakfastReminderEnabled:
+      typeof row.breakfast_reminder_enabled === 'boolean'
+        ? row.breakfast_reminder_enabled
+        : DEFAULT_NOTIFICATION_PREFERENCES.breakfastReminderEnabled,
+    breakfastReminderTime: isValidHHMM(row.breakfast_reminder_time)
+      ? row.breakfast_reminder_time
+      : DEFAULT_NOTIFICATION_PREFERENCES.breakfastReminderTime,
+    lastBreakfastRemindedDate:
+      typeof row.last_breakfast_reminded_date === 'string'
+        ? row.last_breakfast_reminded_date.slice(0, 10)
+        : null,
+    lunchReminderEnabled:
+      typeof row.lunch_reminder_enabled === 'boolean'
+        ? row.lunch_reminder_enabled
+        : DEFAULT_NOTIFICATION_PREFERENCES.lunchReminderEnabled,
+    lunchReminderTime: isValidHHMM(row.lunch_reminder_time)
+      ? row.lunch_reminder_time
+      : DEFAULT_NOTIFICATION_PREFERENCES.lunchReminderTime,
+    lastLunchRemindedDate:
+      typeof row.last_lunch_reminded_date === 'string'
+        ? row.last_lunch_reminded_date.slice(0, 10)
+        : null,
+    dinnerReminderEnabled:
+      typeof row.dinner_reminder_enabled === 'boolean'
+        ? row.dinner_reminder_enabled
+        : DEFAULT_NOTIFICATION_PREFERENCES.dinnerReminderEnabled,
+    dinnerReminderTime: isValidHHMM(row.dinner_reminder_time)
+      ? row.dinner_reminder_time
+      : DEFAULT_NOTIFICATION_PREFERENCES.dinnerReminderTime,
+    lastDinnerRemindedDate:
+      typeof row.last_dinner_reminded_date === 'string'
+        ? row.last_dinner_reminded_date.slice(0, 10)
         : null,
   };
 }
@@ -82,9 +128,15 @@ function toDbPreferences(data: Partial<NotificationPreferences>) {
   if (data.quietHoursEnd !== undefined) dbData.quiet_hours_end = data.quietHoursEnd;
   if (data.skipIfGoalMet !== undefined) dbData.skip_if_goal_met = data.skipIfGoalMet;
   if (data.lastWaterRemindedAt !== undefined) dbData.last_water_reminded_at = data.lastWaterRemindedAt;
-  if (data.mealReminderEnabled !== undefined) dbData.meal_reminder_enabled = data.mealReminderEnabled;
-  if (data.mealReminderTime !== undefined) dbData.meal_reminder_time = data.mealReminderTime;
-  if (data.lastMealRemindedDate !== undefined) dbData.last_meal_reminded_date = data.lastMealRemindedDate;
+
+  for (const slot of MEAL_REMINDER_SLOTS) {
+    const { enabledKey, timeKey, lastDateKey } = MEAL_SLOT_CONFIG[slot];
+    const { enabledCol, timeCol, lastDateCol } = MEAL_DB_COLUMNS[slot];
+    if (data[enabledKey] !== undefined) dbData[enabledCol] = data[enabledKey];
+    if (data[timeKey] !== undefined) dbData[timeCol] = data[timeKey];
+    if (data[lastDateKey] !== undefined) dbData[lastDateCol] = data[lastDateKey];
+  }
+
   return dbData;
 }
 
@@ -250,17 +302,22 @@ export async function acknowledgeWaterReminder(userId: string): Promise<string> 
   return nowIso;
 }
 
-export async function acknowledgeMealReminder(userId: string, localDate?: string): Promise<string> {
+export async function acknowledgeMealReminder(
+  userId: string,
+  slot: MealReminderSlot,
+  localDate?: string,
+): Promise<string> {
   const targetDate =
     typeof localDate === 'string' && isValidDateStr(localDate)
       ? localDate
       : todayStr(await getUserTimezone(userId));
   const supabase = createAdminClient();
+  const { lastDateCol } = MEAL_DB_COLUMNS[slot];
 
   const { error } = await supabase
     .from(TABLES.NOTIFICATION_PREFERENCES)
     .upsert(
-      { user_id: userId, last_meal_reminded_date: targetDate },
+      { user_id: userId, [lastDateCol]: targetDate },
       { onConflict: 'user_id' },
     );
 
@@ -461,26 +518,29 @@ export async function dispatchDueWaterReminders(): Promise<{
   return summary;
 }
 
-async function getMealCountForDate(userId: string, dateStr: string): Promise<number> {
+async function getLoggedMealTypesForDate(userId: string, dateStr: string): Promise<string[]> {
   const supabase = createAdminClient();
-  const { count, error } = await supabase
+  const { data, error } = await supabase
     .from(TABLES.MEALS)
-    .select('id', { count: 'exact', head: true })
+    .select('meal_type')
     .eq('user_id', userId)
     .eq('date', dateStr);
 
   if (error) throw error;
-  return count ?? 0;
+  return (data || [])
+    .map((row: { meal_type?: string | null }) => row.meal_type)
+    .filter((v): v is string => typeof v === 'string' && v.length > 0);
 }
 
 /**
- * Evaluates all users who enabled the end-of-day meal reminder and sends Web Push
- * once per local calendar day if no meals have been logged for that day yet.
+ * Evaluates all users with Breakfast, Lunch, or Dinner reminders enabled and sends
+ * Web Push once per local calendar day for any slot not yet logged in cf_meals.
  */
 export async function dispatchDueMealReminders(): Promise<{
   checked: number;
   sent: number;
-  skippedMealsLogged: number;
+  bySlot: Record<MealReminderSlot, number>;
+  skippedMealLogged: number;
   skippedNotDue: number;
   skippedNoSubscription: number;
   removedStale: number;
@@ -491,7 +551,8 @@ export async function dispatchDueMealReminders(): Promise<{
   const summary = {
     checked: 0,
     sent: 0,
-    skippedMealsLogged: 0,
+    bySlot: { breakfast: 0, lunch: 0, dinner: 0 },
+    skippedMealLogged: 0,
     skippedNotDue: 0,
     skippedNoSubscription: 0,
     removedStale: 0,
@@ -508,7 +569,7 @@ export async function dispatchDueMealReminders(): Promise<{
     .from(TABLES.NOTIFICATION_PREFERENCES)
     .select('*')
     .eq('notifications_enabled', true)
-    .eq('meal_reminder_enabled', true);
+    .or('breakfast_reminder_enabled.eq.true,lunch_reminder_enabled.eq.true,dinner_reminder_enabled.eq.true');
 
   if (error) {
     if (isMissingTableError(error)) return summary;
@@ -535,61 +596,75 @@ export async function dispatchDueMealReminders(): Promise<{
       const timeZone = await getUserTimezone(userId);
       const localToday = todayStr(timeZone);
 
-      // Fast pre-check before hitting cf_meals for users before their reminder time or already reminded today.
-      const preCheck = isMealReminderDue({
-        prefs,
-        now,
-        timeZone,
-        localDate: localToday,
-        mealsLoggedCount: 0,
-        graceMs: CRON_GRACE_MS,
-      });
+      const candidateSlots = MEAL_REMINDER_SLOTS.filter(
+        (slot) =>
+          isMealSlotReminderDue({
+            slot,
+            prefs,
+            now,
+            timeZone,
+            localDate: localToday,
+            loggedMealTypes: [],
+            graceMs: CRON_GRACE_MS,
+          }).due,
+      );
 
-      if (!preCheck.due) {
+      if (candidateSlots.length === 0) {
         summary.skippedNotDue += 1;
         continue;
       }
 
-      const mealsLoggedCount = await getMealCountForDate(userId, localToday);
-      const evalResult = isMealReminderDue({
-        prefs,
-        now,
-        timeZone,
-        localDate: localToday,
-        mealsLoggedCount,
-        graceMs: CRON_GRACE_MS,
-      });
+      const loggedMealTypes = await getLoggedMealTypesForDate(userId, localToday);
 
-      if (!evalResult.due) {
-        if (evalResult.reason === 'meals_logged') summary.skippedMealsLogged += 1;
-        else summary.skippedNotDue += 1;
-        continue;
-      }
+      for (const slot of candidateSlots) {
+        const evalResult = isMealSlotReminderDue({
+          slot,
+          prefs,
+          now,
+          timeZone,
+          localDate: localToday,
+          loggedMealTypes,
+          graceMs: CRON_GRACE_MS,
+        });
 
-      // Claim today's meal reminder atomically so overlapping cron runs cannot double-send.
-      let claimQuery = supabase
-        .from(TABLES.NOTIFICATION_PREFERENCES)
-        .update({ last_meal_reminded_date: localToday })
-        .eq('user_id', userId)
-        .eq('notifications_enabled', true)
-        .eq('meal_reminder_enabled', true);
+        if (!evalResult.due) {
+          if (evalResult.reason === 'meal_logged') summary.skippedMealLogged += 1;
+          else summary.skippedNotDue += 1;
+          continue;
+        }
 
-      if (prefs.lastMealRemindedDate) {
-        claimQuery = claimQuery.neq('last_meal_reminded_date', localToday);
-      } else {
-        claimQuery = claimQuery.is('last_meal_reminded_date', null);
-      }
+        const { enabledCol, lastDateCol } = MEAL_DB_COLUMNS[slot];
+        const { lastDateKey } = MEAL_SLOT_CONFIG[slot];
 
-      const { data: claimed } = await claimQuery.select('user_id').maybeSingle();
-      if (!claimed) {
-        summary.skippedNotDue += 1;
-        continue;
-      }
+        // Claim today's slot reminder atomically so overlapping crons cannot double-send.
+        let claimQuery = supabase
+          .from(TABLES.NOTIFICATION_PREFERENCES)
+          .update({ [lastDateCol]: localToday })
+          .eq('user_id', userId)
+          .eq('notifications_enabled', true)
+          .eq(enabledCol, true);
 
-      const pushRes = await sendPushToUser(userId, formatMealReminderNotification());
-      summary.removedStale += pushRes.removedStale;
-      if (pushRes.sent > 0) {
-        summary.sent += 1;
+        if (prefs[lastDateKey]) {
+          claimQuery = claimQuery.neq(lastDateCol, localToday);
+        } else {
+          claimQuery = claimQuery.is(lastDateCol, null);
+        }
+
+        const { data: claimed } = await claimQuery.select('user_id').maybeSingle();
+        if (!claimed) {
+          summary.skippedNotDue += 1;
+          continue;
+        }
+
+        const pushRes = await sendPushToUser(
+          userId,
+          formatMealSlotReminderNotification(slot, localToday),
+        );
+        summary.removedStale += pushRes.removedStale;
+        if (pushRes.sent > 0) {
+          summary.sent += 1;
+          summary.bySlot[slot] += 1;
+        }
       }
     } catch (err) {
       console.error('[Meal reminder dispatch error]', userId, err);

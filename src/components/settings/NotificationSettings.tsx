@@ -14,11 +14,14 @@ import { useProfile } from '@/lib/context/ProfileContext';
 import { createClient } from '@/lib/supabase/client';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
+  MEAL_REMINDER_SLOTS,
+  MEAL_SLOT_CONFIG,
   WATER_REMINDER_INTERVAL_LABELS,
   WATER_REMINDER_INTERVALS,
   formatWaterReminderNotification,
   isValidHHMM,
   isValidWaterReminderInterval,
+  type MealReminderSlot,
   type NotificationPreferences,
   type NotificationPreferencesUpdate,
 } from '@/lib/notification-validation';
@@ -66,6 +69,21 @@ const INITIAL_SUPPORT: NotificationSupport = {
   iosNeedsInstall: false,
 };
 
+const MEAL_SLOT_DESCRIPTIONS: Record<MealReminderSlot, { hint: string; timeHint: string }> = {
+  breakfast: {
+    hint: "Remind if breakfast isn't logged yet",
+    timeHint: 'Default 10:00 AM',
+  },
+  lunch: {
+    hint: "Remind if lunch isn't logged yet",
+    timeHint: 'Default 3:00 PM',
+  },
+  dinner: {
+    hint: "Remind if dinner isn't logged yet",
+    timeHint: 'Default 10:00 PM',
+  },
+};
+
 function toPlainPreferences(prefs: NotificationPreferences): NotificationPreferences {
   return {
     notificationsEnabled: prefs.notificationsEnabled,
@@ -76,9 +94,15 @@ function toPlainPreferences(prefs: NotificationPreferences): NotificationPrefere
     quietHoursEnd: prefs.quietHoursEnd,
     skipIfGoalMet: prefs.skipIfGoalMet,
     lastWaterRemindedAt: prefs.lastWaterRemindedAt,
-    mealReminderEnabled: prefs.mealReminderEnabled,
-    mealReminderTime: prefs.mealReminderTime,
-    lastMealRemindedDate: prefs.lastMealRemindedDate,
+    breakfastReminderEnabled: prefs.breakfastReminderEnabled,
+    breakfastReminderTime: prefs.breakfastReminderTime,
+    lastBreakfastRemindedDate: prefs.lastBreakfastRemindedDate,
+    lunchReminderEnabled: prefs.lunchReminderEnabled,
+    lunchReminderTime: prefs.lunchReminderTime,
+    lastLunchRemindedDate: prefs.lastLunchRemindedDate,
+    dinnerReminderEnabled: prefs.dinnerReminderEnabled,
+    dinnerReminderTime: prefs.dinnerReminderTime,
+    lastDinnerRemindedDate: prefs.lastDinnerRemindedDate,
   };
 }
 
@@ -100,14 +124,18 @@ export function NotificationSettings() {
   const [hydrated, setHydrated] = useState(false);
   const [quietStartInput, setQuietStartInput] = useState(DEFAULT_NOTIFICATION_PREFERENCES.quietHoursStart);
   const [quietEndInput, setQuietEndInput] = useState(DEFAULT_NOTIFICATION_PREFERENCES.quietHoursEnd);
-  const [mealTimeInput, setMealTimeInput] = useState(DEFAULT_NOTIFICATION_PREFERENCES.mealReminderTime);
+  const [mealTimeInputs, setMealTimeInputs] = useState<Record<MealReminderSlot, string>>({
+    breakfast: DEFAULT_NOTIFICATION_PREFERENCES.breakfastReminderTime,
+    lunch: DEFAULT_NOTIFICATION_PREFERENCES.lunchReminderTime,
+    dinner: DEFAULT_NOTIFICATION_PREFERENCES.dinnerReminderTime,
+  });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const [testing, setTesting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
-  const [mealTimeError, setMealTimeError] = useState<string | null>(null);
+  const [mealTimeError, setMealTimeError] = useState<Partial<Record<MealReminderSlot, string>>>({});
   const [migrationNotice, setMigrationNotice] = useState<string | null>(null);
   const [inlineMessage, setInlineMessage] = useState<InlineMessage | null>(null);
 
@@ -131,7 +159,11 @@ export function NotificationSettings() {
     setPrefs(normalized);
     setQuietStartInput(normalized.quietHoursStart);
     setQuietEndInput(normalized.quietHoursEnd);
-    setMealTimeInput(normalized.mealReminderTime);
+    setMealTimeInputs({
+      breakfast: normalized.breakfastReminderTime,
+      lunch: normalized.lunchReminderTime,
+      dinner: normalized.dinnerReminderTime,
+    });
   }, []);
 
   const flashSaved = useCallback(() => {
@@ -555,16 +587,26 @@ export function NotificationSettings() {
     }
   };
 
-  const handleMealTimeChange = (value: string) => {
-    setMealTimeInput(value);
+  const handleMealTimeChange = (slot: MealReminderSlot, value: string) => {
+    setMealTimeInputs((prev) => ({ ...prev, [slot]: value }));
     if (!isValidHHMM(value)) {
-      setMealTimeError('Please enter a valid 24-hour time (HH:MM).');
+      setMealTimeError((prev) => ({
+        ...prev,
+        [slot]: 'Please enter a valid 24-hour time (HH:MM).',
+      }));
       return;
     }
 
-    setMealTimeError(null);
-    if (value !== prefs.mealReminderTime) {
-      void persistPreferences({ mealReminderTime: value });
+    setMealTimeError((prev) => {
+      if (!prev[slot]) return prev;
+      const next = { ...prev };
+      delete next[slot];
+      return next;
+    });
+
+    const { timeKey } = MEAL_SLOT_CONFIG[slot];
+    if (value !== prefs[timeKey]) {
+      void persistPreferences({ [timeKey]: value });
     }
   };
 
@@ -586,7 +628,6 @@ export function NotificationSettings() {
     (prefs.notificationsEnabled || (!hydrated && deviceSubscribed === true));
   const waterControlsDisabled = isInitializing || saving || !prefs.notificationsEnabled;
   const showWaterOptions = prefs.notificationsEnabled && prefs.waterReminderEnabled;
-  const showMealOptions = prefs.notificationsEnabled && prefs.mealReminderEnabled;
 
   const renderStatusBadge = () => {
     if (isInitializing) {
@@ -931,9 +972,9 @@ export function NotificationSettings() {
                 <UtensilsCrossed className="h-4 w-4 text-amber-500" />
               </span>
               <div>
-                <CardTitle className="text-base">Daily Meal Reminder</CardTitle>
+                <CardTitle className="text-base">Meal Reminders</CardTitle>
                 <CardDescription className="text-xs">
-                  Remind once per day if you haven&apos;t logged any meals yet
+                  Breakfast, lunch &amp; dinner check-ins if not logged yet
                 </CardDescription>
               </div>
             </div>
@@ -953,58 +994,75 @@ export function NotificationSettings() {
             </div>
           </div>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-3">
           {isInitializing ? (
-            <Skeleton className="h-14 w-full rounded-xl" />
+            <div className="space-y-3">
+              <Skeleton className="h-14 w-full rounded-xl" />
+              <Skeleton className="h-14 w-full rounded-xl" />
+              <Skeleton className="h-14 w-full rounded-xl" />
+            </div>
           ) : (
             <>
               {!prefs.notificationsEnabled && (
                 <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                  Enable notifications above first to receive daily meal reminders.
+                  Enable notifications above first to receive meal reminders.
                 </p>
               )}
 
-              <div className="flex items-center justify-between gap-4 rounded-xl border bg-muted/30 px-4 py-3">
-                <div className="min-w-0 space-y-0.5">
-                  <Label htmlFor="meal-reminder-toggle" className="cursor-pointer text-sm font-medium">
-                    End-of-day meal reminder
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    Send one reminder if no meals are logged for the day
-                  </p>
-                </div>
-                <Switch
-                  id="meal-reminder-toggle"
-                  checked={prefs.mealReminderEnabled}
-                  disabled={waterControlsDisabled}
-                  onCheckedChange={(checked) => void persistPreferences({ mealReminderEnabled: checked })}
-                />
-              </div>
+              {MEAL_REMINDER_SLOTS.map((slot) => {
+                const config = MEAL_SLOT_CONFIG[slot];
+                const meta = MEAL_SLOT_DESCRIPTIONS[slot];
+                const enabled = prefs[config.enabledKey];
+                const showSlotTime = prefs.notificationsEnabled && enabled;
+                const slotError = mealTimeError[slot];
+                const toggleId = `${slot}-reminder-toggle`;
+                const timeId = `${slot}-reminder-time`;
 
-              {showMealOptions && (
-                <div className="space-y-2 rounded-xl border bg-muted/30 px-4 py-3">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="space-y-0.5">
-                      <Label htmlFor="meal-reminder-time" className="text-sm font-medium">
-                        Reminder time
-                      </Label>
-                      <p className="text-xs text-muted-foreground">
-                        Default 10:00 PM — skipped automatically if you log a meal first
-                      </p>
+                return (
+                  <div key={slot} className="space-y-3 rounded-xl border bg-muted/30 px-4 py-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="min-w-0 space-y-0.5">
+                        <Label htmlFor={toggleId} className="cursor-pointer text-sm font-medium">
+                          {config.label}
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          {meta.hint}
+                        </p>
+                      </div>
+                      <Switch
+                        id={toggleId}
+                        checked={enabled}
+                        disabled={waterControlsDisabled}
+                        onCheckedChange={(checked) =>
+                          void persistPreferences({ [config.enabledKey]: checked })
+                        }
+                      />
                     </div>
-                    <Input
-                      id="meal-reminder-time"
-                      type="time"
-                      value={mealTimeInput}
-                      disabled={waterControlsDisabled}
-                      aria-invalid={Boolean(mealTimeError)}
-                      onChange={(e) => handleMealTimeChange(e.target.value)}
-                      className="w-full sm:w-40"
-                    />
+
+                    {showSlotTime && (
+                      <div className="space-y-2 border-t pt-3">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="space-y-0.5">
+                            <Label htmlFor={timeId} className="text-xs text-muted-foreground">
+                              Remind at ({meta.timeHint})
+                            </Label>
+                          </div>
+                          <Input
+                            id={timeId}
+                            type="time"
+                            value={mealTimeInputs[slot]}
+                            disabled={waterControlsDisabled}
+                            aria-invalid={Boolean(slotError)}
+                            onChange={(e) => handleMealTimeChange(slot, e.target.value)}
+                            className="w-full sm:w-40"
+                          />
+                        </div>
+                        {slotError && <p className="text-xs font-medium text-destructive">{slotError}</p>}
+                      </div>
+                    )}
                   </div>
-                  {mealTimeError && <p className="text-xs font-medium text-destructive">{mealTimeError}</p>}
-                </div>
-              )}
+                );
+              })}
             </>
           )}
         </CardContent>
