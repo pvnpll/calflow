@@ -1,6 +1,9 @@
 'use client';
 
-import type { NotificationPreferences } from '@/lib/notification-validation';
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  type NotificationPreferences,
+} from '@/lib/notification-validation';
 import { isIosUserAgent, readBrowserPwaEnvironment } from '@/lib/pwa-install';
 import type { NotificationPreferencesResponse } from '@/lib/types';
 
@@ -11,6 +14,7 @@ const PREFS_CACHE_PREFIX = 'calflow_notification_prefs';
 const SNAPSHOT_CACHE_PREFIX = 'calflow_notification_snapshot';
 const LAST_REMINDED_PREFIX = 'calflow_last_water_reminded_ms';
 const LAST_WATER_LOG_PREFIX = 'calflow_last_water_log_ms';
+const LAST_MEAL_DATE_PREFIX = 'calflow_last_meal_reminded_date';
 
 function scopedKey(prefix: string, userId?: string | null): string {
   return userId ? `${prefix}:${userId}` : prefix;
@@ -119,11 +123,12 @@ export async function hasBrowserPushSubscription(): Promise<boolean> {
   }
 }
 
-export async function showLocalWaterNotification(payload: {
+export async function showLocalNotification(payload: {
   title: string;
   body: string;
   tag?: string;
   url?: string;
+  actions?: Array<{ action: string; title: string }>;
 }): Promise<boolean> {
   if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') {
     return false;
@@ -139,7 +144,7 @@ export async function showLocalWaterNotification(payload: {
     tag: payload.tag || 'calflow-water-reminder',
     renotify: true,
     data: { url: payload.url || '/dashboard' },
-    actions: [
+    actions: payload.actions ?? [
       { action: 'log-water-250', title: '+250 ml' },
       { action: 'open-app', title: 'Open CalFlow' },
     ],
@@ -175,11 +180,16 @@ export async function showLocalWaterNotification(payload: {
   }
 }
 
+export const showLocalWaterNotification = showLocalNotification;
+
 export function readCachedNotificationPrefs(userId?: string | null): NotificationPreferences | null {
   try {
     const raw = localStorage.getItem(scopedKey(PREFS_CACHE_PREFIX, userId));
     if (!raw) return null;
-    return JSON.parse(raw) as NotificationPreferences;
+    return {
+      ...DEFAULT_NOTIFICATION_PREFERENCES,
+      ...(JSON.parse(raw) as Partial<NotificationPreferences>),
+    };
   } catch {
     return null;
   }
@@ -203,7 +213,10 @@ export function readCachedNotificationSnapshot(
   try {
     const raw = localStorage.getItem(scopedKey(SNAPSHOT_CACHE_PREFIX, userId));
     if (!raw) return null;
-    return JSON.parse(raw) as NotificationPreferencesResponse;
+    return {
+      ...DEFAULT_NOTIFICATION_PREFERENCES,
+      ...(JSON.parse(raw) as NotificationPreferencesResponse),
+    };
   } catch {
     return null;
   }
@@ -251,6 +264,22 @@ export function recordWaterActivityMs(ms: number = Date.now(), userId?: string |
   try {
     localStorage.setItem(scopedKey(LAST_WATER_LOG_PREFIX, userId), String(ms));
     window.dispatchEvent(new CustomEvent(WATER_LOGGED_EVENT, { detail: { timestamp: ms } }));
+  } catch {
+    // ignore
+  }
+}
+
+export function getLastMealRemindedDate(userId?: string | null): string | null {
+  try {
+    return localStorage.getItem(scopedKey(LAST_MEAL_DATE_PREFIX, userId)) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function setLastMealRemindedDate(dateStr: string, userId?: string | null): void {
+  try {
+    localStorage.setItem(scopedKey(LAST_MEAL_DATE_PREFIX, userId), dateStr);
   } catch {
     // ignore
   }

@@ -5,7 +5,9 @@ import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   NotificationValidationError,
   WATER_REMINDER_INTERVALS,
+  formatMealReminderNotification,
   formatWaterReminderNotification,
+  isMealReminderDue,
   isWithinQuietHours,
   isWaterReminderDue,
   validateNotificationPreferences,
@@ -402,5 +404,119 @@ describe('Water Reminder Notification Formatting', () => {
       tag: 'calflow-water-reminder',
       url: '/dashboard',
     });
+  });
+});
+
+describe('Meal Reminder Preferences & Scheduling', () => {
+  const baseMealPrefs = {
+    notificationsEnabled: true,
+    mealReminderEnabled: true,
+    mealReminderTime: '22:00',
+    lastMealRemindedDate: null,
+  };
+
+  it('defaults mealReminderEnabled to true and mealReminderTime to 22:00', () => {
+    assert.strictEqual(DEFAULT_NOTIFICATION_PREFERENCES.mealReminderEnabled, true);
+    assert.strictEqual(DEFAULT_NOTIFICATION_PREFERENCES.mealReminderTime, '22:00');
+    assert.strictEqual(DEFAULT_NOTIFICATION_PREFERENCES.lastMealRemindedDate, null);
+  });
+
+  it('validates mealReminderEnabled and mealReminderTime', () => {
+    assert.deepStrictEqual(
+      validateNotificationPreferences({ mealReminderEnabled: false, mealReminderTime: '21:30' }),
+      { mealReminderEnabled: false, mealReminderTime: '21:30' },
+    );
+
+    assert.throws(
+      () => validateNotificationPreferences({ mealReminderEnabled: 'yes' }),
+      NotificationValidationError,
+    );
+    assert.throws(
+      () => validateNotificationPreferences({ mealReminderTime: '25:00' }),
+      NotificationValidationError,
+    );
+    assert.throws(
+      () => validateNotificationPreferences({ mealReminderTime: '9:30' }),
+      NotificationValidationError,
+    );
+  });
+
+  it('evaluates disabled, already_reminded_today, meals_logged, before_time, and due', () => {
+    assert.deepStrictEqual(
+      isMealReminderDue({
+        prefs: { ...baseMealPrefs, notificationsEnabled: false },
+        now: new Date('2026-12-01T17:00:00.000Z'), // 22:30 IST
+        timeZone: 'Asia/Kolkata',
+        localDate: '2026-12-01',
+        mealsLoggedCount: 0,
+      }),
+      { due: false, reason: 'disabled' },
+    );
+
+    assert.deepStrictEqual(
+      isMealReminderDue({
+        prefs: { ...baseMealPrefs, mealReminderEnabled: false },
+        now: new Date('2026-12-01T17:00:00.000Z'),
+        timeZone: 'Asia/Kolkata',
+        localDate: '2026-12-01',
+        mealsLoggedCount: 0,
+      }),
+      { due: false, reason: 'disabled' },
+    );
+
+    assert.deepStrictEqual(
+      isMealReminderDue({
+        prefs: { ...baseMealPrefs, lastMealRemindedDate: '2026-12-01' },
+        now: new Date('2026-12-01T17:00:00.000Z'),
+        timeZone: 'Asia/Kolkata',
+        localDate: '2026-12-01',
+        mealsLoggedCount: 0,
+      }),
+      { due: false, reason: 'already_reminded_today' },
+    );
+
+    assert.deepStrictEqual(
+      isMealReminderDue({
+        prefs: baseMealPrefs,
+        now: new Date('2026-12-01T17:00:00.000Z'),
+        timeZone: 'Asia/Kolkata',
+        localDate: '2026-12-01',
+        mealsLoggedCount: 1,
+      }),
+      { due: false, reason: 'meals_logged' },
+    );
+
+    // 16:20 UTC = 21:50 IST (before 22:00 even with 5m grace)
+    assert.deepStrictEqual(
+      isMealReminderDue({
+        prefs: baseMealPrefs,
+        now: new Date('2026-12-01T16:20:00.000Z'),
+        timeZone: 'Asia/Kolkata',
+        localDate: '2026-12-01',
+        mealsLoggedCount: 0,
+        graceMs: 5 * 60_000,
+      }),
+      { due: false, reason: 'before_time' },
+    );
+
+    // 16:26 UTC = 21:56 IST (within 5m cron grace of 22:00)
+    assert.deepStrictEqual(
+      isMealReminderDue({
+        prefs: baseMealPrefs,
+        now: new Date('2026-12-01T16:26:00.000Z'),
+        timeZone: 'Asia/Kolkata',
+        localDate: '2026-12-01',
+        mealsLoggedCount: 0,
+        graceMs: 5 * 60_000,
+      }),
+      { due: true, reason: 'due' },
+    );
+  });
+
+  it('formats meal reminder payload pointing to /meals', () => {
+    const payload = formatMealReminderNotification();
+    assert.strictEqual(payload.url, '/meals');
+    assert.strictEqual(payload.tag, 'calflow-meal-reminder');
+    assert.ok(payload.actions.every((a) => a.action !== 'log-water-250'));
   });
 });

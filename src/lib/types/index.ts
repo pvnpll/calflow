@@ -168,6 +168,7 @@ export interface ToolResponse<T> {
 export type {
   WaterReminderIntervalMinutes,
   NotificationPreferences,
+  NotificationPreferencesUpdate,
   PushSubscriptionInput,
 } from '@/lib/notification-validation';
 

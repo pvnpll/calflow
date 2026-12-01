@@ -1,6 +1,9 @@
 import { timingSafeEqual } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { dispatchDueWaterReminders } from '@/lib/services/notifications.service';
+import {
+  dispatchDueMealReminders,
+  dispatchDueWaterReminders,
+} from '@/lib/services/notifications.service';
 
 function isAuthorized(req: NextRequest): { ok: boolean; configured: boolean } {
   const candidates = [process.env.CRON_SECRET, process.env.CALFLOW_API_SECRET].filter(
@@ -42,8 +45,14 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const summary = await dispatchDueWaterReminders();
-    return NextResponse.json(summary);
+    const [waterSummary, mealSummary] = await Promise.all([
+      dispatchDueWaterReminders(),
+      dispatchDueMealReminders(),
+    ]);
+    return NextResponse.json({
+      ...waterSummary,
+      mealReminders: mealSummary,
+    });
   } catch (error: any) {
     console.error('[POST /api/notifications/dispatch]', error);
     return NextResponse.json(

@@ -3,17 +3,21 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { getBrowserTimezone, todayStr } from '@/lib/date';
 import {
+  formatMealReminderNotification,
   formatWaterReminderNotification,
+  isMealReminderDue,
   isWaterReminderDue,
 } from '@/lib/notification-validation';
 import {
   NOTIFICATIONS_UPDATED_EVENT,
   WATER_LOGGED_EVENT,
+  getLastMealRemindedDate,
   getLastWaterLogMs,
   getLastWaterRemindedMs,
   readCachedNotificationPrefs,
+  setLastMealRemindedDate,
   setLastWaterRemindedMs,
-  showLocalWaterNotification,
+  showLocalNotification,
   subscribeBrowserPush,
   writeCachedNotificationPrefs,
 } from '@/lib/notifications/client';
@@ -75,17 +79,10 @@ export function NotificationManager({ userId }: { userId?: string | null }) {
     }
   }, [userId]);
 
-  const checkAndNotify = useCallback(async () => {
-    if (checkingRef.current) return;
-    if (typeof window === 'undefined' || !('Notification' in window)) return;
-    if (Notification.permission !== 'granted') return;
+  const checkWaterReminder = useCallback(
+    async (prefs: NotificationPreferencesResponse, timeZone: string | undefined, today: string) => {
+      if (!prefs.waterReminderEnabled) return;
 
-    const prefs = prefsRef.current;
-    if (!prefs || !prefs.notificationsEnabled || !prefs.waterReminderEnabled) return;
-
-    checkingRef.current = true;
-    try {
-      const timeZone = getBrowserTimezone() || undefined;
       const localRemindedMs = Math.max(
         getLastWaterRemindedMs(userId),
         prefs.lastWaterRemindedAt ? Date.parse(prefs.lastWaterRemindedAt) || 0 : 0,
@@ -110,7 +107,6 @@ export function NotificationManager({ userId }: { userId?: string | null }) {
 
       if (!preCheck.due) return;
 
-      const today = todayStr();
       let consumedMl = 0;
       const [waterRes, goalsRes] = await Promise.all([
         fetch(`/api/water?date=${encodeURIComponent(today)}`).catch(() => null),
@@ -153,9 +149,13 @@ export function NotificationManager({ userId }: { userId?: string | null }) {
         targetMl: waterTargetRef.current,
       });
 
-      const shown = await showLocalWaterNotification(payload);
+      const shown = await showLocalNotification(payload);
       if (shown) {
-        const ackRes = await fetch('/api/notifications/ack', { method: 'POST' }).catch(() => null);
+        const ackRes = await fetch('/api/notifications/ack', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'water' }),
+        }).catch(() => null);
         if (ackRes?.ok && prefsRef.current) {
           const ackData = await ackRes.json().catch(() => null);
           if (ackData?.lastWaterRemindedAt) {
@@ -166,10 +166,96 @@ export function NotificationManager({ userId }: { userId?: string | null }) {
           }
         }
       }
+    },
+    [userId],
+  );
+
+  const checkMealReminder = useCallback(
+    async (prefs: NotificationPreferencesResponse, timeZone: string | undefined, today: string) => {
+      if (!prefs.mealReminderEnabled) return;
+
+      const remindedDate =
+        getLastMealRemindedDate(userId) === today
+          ? today
+          : prefs.lastMealRemindedDate;
+
+      const effectivePrefs = {
+        ...prefs,
+        lastMealRemindedDate: remindedDate,
+      };
+
+      // Fast pre-check before hitting /api/meals during daytime hours.
+      const preCheck = isMealReminderDue({
+        prefs: effectivePrefs,
+        now: new Date(),
+        timeZone,
+        localDate: today,
+        mealsLoggedCount: 0,
+      });
+
+      if (!preCheck.due) return;
+
+      const mealsRes = await fetch(`/api/meals?date=${encodeURIComponent(today)}`).catch(() => null);
+      if (!mealsRes?.ok) return;
+      const meals = await mealsRes.json().catch(() => null);
+      if (!Array.isArray(meals)) return;
+      const mealsLoggedCount = meals.length;
+
+      const finalCheck = isMealReminderDue({
+        prefs: effectivePrefs,
+        now: new Date(),
+        timeZone,
+        localDate: today,
+        mealsLoggedCount,
+      });
+
+      if (!finalCheck.due) return;
+
+      // Multi-tab lock: claim locally immediately before showing notification.
+      if (getLastMealRemindedDate(userId) === today) {
+        return;
+      }
+      setLastMealRemindedDate(today, userId);
+
+      const shown = await showLocalNotification(formatMealReminderNotification());
+      if (shown) {
+        const ackRes = await fetch('/api/notifications/ack', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'meal', date: today }),
+        }).catch(() => null);
+        if (ackRes?.ok && prefsRef.current) {
+          const ackData = await ackRes.json().catch(() => null);
+          if (ackData?.lastMealRemindedDate) {
+            prefsRef.current = {
+              ...prefsRef.current,
+              lastMealRemindedDate: ackData.lastMealRemindedDate,
+            };
+          }
+        }
+      }
+    },
+    [userId],
+  );
+
+  const checkAndNotify = useCallback(async () => {
+    if (checkingRef.current) return;
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+
+    const prefs = prefsRef.current;
+    if (!prefs || !prefs.notificationsEnabled) return;
+
+    checkingRef.current = true;
+    try {
+      const timeZone = getBrowserTimezone() || undefined;
+      const today = todayStr();
+      await checkWaterReminder(prefs, timeZone, today);
+      await checkMealReminder(prefs, timeZone, today);
     } finally {
       checkingRef.current = false;
     }
-  }, [userId]);
+  }, [checkMealReminder, checkWaterReminder]);
 
   useEffect(() => {
     let active = true;

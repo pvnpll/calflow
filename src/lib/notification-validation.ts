@@ -9,6 +9,9 @@ export interface NotificationPreferences {
   quietHoursEnd: string;
   skipIfGoalMet: boolean;
   lastWaterRemindedAt: string | null;
+  mealReminderEnabled: boolean;
+  mealReminderTime: string;
+  lastMealRemindedDate: string | null;
 }
 
 export interface PushSubscriptionInput {
@@ -46,6 +49,9 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   quietHoursEnd: '08:00',
   skipIfGoalMet: true,
   lastWaterRemindedAt: null,
+  mealReminderEnabled: true,
+  mealReminderTime: '22:00',
+  lastMealRemindedDate: null,
 };
 
 const HHMM_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -78,15 +84,19 @@ function assertBoolean(value: unknown, field: string): boolean {
   return value;
 }
 
+export type NotificationPreferencesUpdate = Partial<
+  Omit<NotificationPreferences, 'lastWaterRemindedAt' | 'lastMealRemindedDate'>
+>;
+
 export function validateNotificationPreferences(
   input: unknown,
-): Partial<Omit<NotificationPreferences, 'lastWaterRemindedAt'>> {
+): NotificationPreferencesUpdate {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new NotificationValidationError('Preferences payload must be a JSON object');
   }
 
   const raw = input as Record<string, unknown>;
-  const out: Partial<Omit<NotificationPreferences, 'lastWaterRemindedAt'>> = {};
+  const out: NotificationPreferencesUpdate = {};
 
   if (raw.notificationsEnabled !== undefined) {
     out.notificationsEnabled = assertBoolean(raw.notificationsEnabled, 'notificationsEnabled');
@@ -123,6 +133,15 @@ export function validateNotificationPreferences(
   }
   if (raw.skipIfGoalMet !== undefined) {
     out.skipIfGoalMet = assertBoolean(raw.skipIfGoalMet, 'skipIfGoalMet');
+  }
+  if (raw.mealReminderEnabled !== undefined) {
+    out.mealReminderEnabled = assertBoolean(raw.mealReminderEnabled, 'mealReminderEnabled');
+  }
+  if (raw.mealReminderTime !== undefined) {
+    if (!isValidHHMM(raw.mealReminderTime)) {
+      throw new NotificationValidationError('mealReminderTime must be a valid 24-hour HH:MM string');
+    }
+    out.mealReminderTime = raw.mealReminderTime;
   }
 
   if (Object.keys(out).length === 0) {
@@ -321,5 +340,77 @@ export function formatWaterReminderNotification({
     body,
     tag: 'calflow-water-reminder',
     url: '/dashboard',
+  };
+}
+
+export interface MealReminderEvaluation {
+  due: boolean;
+  reason: 'disabled' | 'already_reminded_today' | 'meals_logged' | 'before_time' | 'due';
+}
+
+/**
+ * Pure daily end-of-day meal reminder evaluation shared by cron dispatch and in-app scheduler.
+ */
+export function isMealReminderDue({
+  prefs,
+  now = new Date(),
+  timeZone,
+  localDate,
+  mealsLoggedCount,
+  graceMs = 0,
+}: {
+  prefs: Pick<
+    NotificationPreferences,
+    'notificationsEnabled' | 'mealReminderEnabled' | 'mealReminderTime' | 'lastMealRemindedDate'
+  >;
+  now?: Date;
+  timeZone?: string;
+  localDate: string;
+  mealsLoggedCount: number;
+  graceMs?: number;
+}): MealReminderEvaluation {
+  if (!prefs.notificationsEnabled || !prefs.mealReminderEnabled) {
+    return { due: false, reason: 'disabled' };
+  }
+
+  if (prefs.lastMealRemindedDate === localDate) {
+    return { due: false, reason: 'already_reminded_today' };
+  }
+
+  if (mealsLoggedCount > 0) {
+    return { due: false, reason: 'meals_logged' };
+  }
+
+  const reminderTime = isValidHHMM(prefs.mealReminderTime)
+    ? prefs.mealReminderTime
+    : DEFAULT_NOTIFICATION_PREFERENCES.mealReminderTime;
+  const targetMinutes = parseMinutes(reminderTime);
+  const graceMinutes = Math.floor(Math.max(0, graceMs) / 60_000);
+  const effectiveTargetMinutes = Math.max(0, targetMinutes - graceMinutes);
+  const currentMinutes = getLocalMinutesOfDay(now, timeZone);
+
+  if (currentMinutes < effectiveTargetMinutes) {
+    return { due: false, reason: 'before_time' };
+  }
+
+  return { due: true, reason: 'due' };
+}
+
+export function formatMealReminderNotification(): {
+  title: string;
+  body: string;
+  tag: string;
+  url: string;
+  actions: Array<{ action: string; title: string }>;
+} {
+  return {
+    title: "Don't forget today's meals",
+    body: "You haven't logged any meals for today yet. Take a minute to add them in CalFlow.",
+    tag: 'calflow-meal-reminder',
+    url: '/meals',
+    actions: [
+      { action: 'open-meals', title: 'Add meals' },
+      { action: 'open-app', title: 'Open CalFlow' },
+    ],
   };
 }
