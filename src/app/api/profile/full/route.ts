@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getProfile } from '@/lib/services/profile.service';
 import { getActiveGoals } from '@/lib/services/goals.service';
@@ -6,7 +6,7 @@ import { getLatestWeight, syncProfileWeight } from '@/lib/services/weight.servic
 
 export const runtime = 'edge';
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();

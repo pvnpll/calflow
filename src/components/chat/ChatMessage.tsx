@@ -17,15 +17,15 @@ export default function ChatMessage({ message }: { message: { role: 'user' | 'as
             ) : (
               <ReactMarkdown 
                 components={{
-                  ul: ({node, ...props}) => <ul className="list-disc ml-4 my-2" {...props} />,
-                  ol: ({node, ...props}) => <ol className="list-decimal ml-4 my-2" {...props} />,
-                  li: ({node, ...props}) => <li className="my-1" {...props} />,
-                  p: ({node, ...props}) => <p className="mb-2 last:mb-0" {...props} />,
-                  strong: ({node, ...props}) => <strong className="font-semibold" {...props} />,
-                  h1: ({node, ...props}) => <h1 className="text-lg font-bold mt-4 mb-2" {...props} />,
-                  h2: ({node, ...props}) => <h2 className="text-base font-bold mt-3 mb-2" {...props} />,
-                  h3: ({node, ...props}) => <h3 className="text-sm font-bold mt-2 mb-1" {...props} />,
-                  a: ({node, ...props}) => <a className="text-blue-500 hover:underline" target="_blank" rel="noopener noreferrer" {...props} />
+                  ul: ({node: _node, ...props}) => <ul className="list-disc ml-4 my-2" {...props} />,
+                  ol: ({node: _node, ...props}) => <ol className="list-decimal ml-4 my-2" {...props} />,
+                  li: ({node: _node, ...props}) => <li className="my-1" {...props} />,
+                  p: ({node: _node, ...props}) => <p className="mb-2 last:mb-0" {...props} />,
+                  strong: ({node: _node, ...props}) => <strong className="font-semibold" {...props} />,
+                  h1: ({node: _node, ...props}) => <h1 className="text-lg font-bold mt-4 mb-2" {...props} />,
+                  h2: ({node: _node, ...props}) => <h2 className="text-base font-bold mt-3 mb-2" {...props} />,
+                  h3: ({node: _node, ...props}) => <h3 className="text-sm font-bold mt-2 mb-1" {...props} />,
+                  a: ({node: _node, ...props}) => <a className="text-blue-500 hover:underline" target="_blank" rel="noopener noreferrer" {...props} />
                 }}
               >
                 {message.content}

@@ -8,7 +8,6 @@ import { User } from '@supabase/supabase-js';
 import {
   Home,
   UtensilsCrossed,
-  Utensils,
   BarChart3,
   MessageSquare,
   User as UserIcon,

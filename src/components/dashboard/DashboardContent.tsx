@@ -7,7 +7,6 @@ import { MacroCard } from '@/components/dashboard/MacroCard';
 import { WaterTracker } from '@/components/dashboard/WaterTracker';
 import { RecentMeals } from '@/components/dashboard/RecentMeals';
 import { BodyAndHealth } from '@/components/dashboard/BodyAndHealth';
-import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
 import { parseDateStr } from '@/lib/date';

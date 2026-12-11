@@ -2,7 +2,6 @@ import { getActiveGoals } from './goals.service'
 import { getMealsByDate, getMealsByDateRange } from './meals.service'
 import { getWaterByDate, getWaterByDateRange } from './water.service'
 import { getUserToday } from './user-time'
-import type { NutritionGoals, Meal } from '@/lib/types'
 
 function aggregateMeals(meals: any[]) {
   const totals = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }

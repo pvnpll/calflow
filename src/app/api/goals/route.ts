@@ -4,7 +4,7 @@ import { getActiveGoals, upsertGoals } from '@/lib/services/goals.service';
 
 export const runtime = 'edge';
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();

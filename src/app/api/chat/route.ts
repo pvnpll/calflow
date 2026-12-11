@@ -1,4 +1,3 @@
-import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getAIProvider } from '@/lib/ai/factory';
 import { calflowTools } from '@/lib/ai/tools';
@@ -79,7 +78,7 @@ export async function POST(req: Request) {
               if (typeof toolCall.function.arguments === 'string') {
                 try {
                   args = JSON.parse(toolCall.function.arguments);
-                } catch (e) {
+                } catch {
                   const cleaned = toolCall.function.arguments.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
                   args = JSON.parse(cleaned);
                 }

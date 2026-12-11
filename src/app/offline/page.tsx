@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { WifiOff, RefreshCw } from 'lucide-react';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 
 export const metadata = {
   title: 'Offline | CalFlow',

@@ -87,7 +87,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
       })).optional().describe("Individual constituent items of the meal"),
       micronutrients: z.record(z.string(), z.number()).optional().describe("Complete, realistic vitamins and minerals breakdown for the entire meal with numeric values only grounded in USDA/FDA data (e.g. calcium_mg: 350, iron_mg: 2.8, potassium_mg: 480, vitamin_c_mg: 15, zinc_mg: 2.1). Do not inflate.")
     },
-    async (args, extra) => {
+    async (args) => {
       try {
         const userId = authInfo?.extra?.userId as string;
         if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
@@ -152,7 +152,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
       start_date: z.string().optional().describe(`Start date (YYYY-MM-DD). ALWAYS OMIT to use today. Current server date: ${today}`),
       end_date: z.string().optional().describe("End date in YYYY-MM-DD format")
     },
-    async (args, extra) => {
+    async (args) => {
       const userId = authInfo?.extra?.userId as string;
       if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
       
@@ -172,7 +172,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
     "get_daily_summary",
     "Retrieve the authenticated user's total nutrition for a specific day. If no date is provided, returns today's summary.",
     {},
-    async (args, extra) => {
+    async () => {
       const userId = authInfo?.extra?.userId as string;
       if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
       
@@ -189,7 +189,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
       start_date: z.string().optional().describe(`Start date in YYYY-MM-DD format. ALWAYS OMIT to use today. Current server date: ${today}`),
       end_date: z.string().optional().describe("End date in YYYY-MM-DD format")
     },
-    async (args, extra) => {
+    async (args) => {
       const userId = authInfo?.extra?.userId as string;
       if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
       
@@ -227,7 +227,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
       })).optional().describe("Updated constituent items of the meal"),
       micronutrients: z.record(z.string(), z.number()).optional().describe("Structured dictionary of realistic vitamins and minerals with numeric values only grounded in USDA/FDA data (e.g. {\"vitamin_a_mcg\": 240, \"vitamin_c_mg\": 15, \"calcium_mg\": 350}). Do not inflate.")
     },
-    async (args, extra) => {
+    async (args) => {
       try {
         const userId = authInfo?.extra?.userId as string;
         if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
@@ -273,7 +273,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
           }
         }
         
-        const updated = await updateMeal(userId, args.meal_id, updates);
+        await updateMeal(userId, args.meal_id, updates);
         return { content: [{ type: "text", text: `Meal updated successfully. ID: ${args.meal_id}` }] };
       } catch (err: any) {
         console.error("[MCP update_meal ERROR]:", err?.message || err);
@@ -292,7 +292,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
     {
       meal_id: z.string().describe("The ID of the meal to delete"),
     },
-    async (args, extra) => {
+    async (args) => {
       const userId = authInfo?.extra?.userId as string;
       if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
       
@@ -306,7 +306,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
     "get_goals",
     "Retrieve the authenticated user's profile and nutrition goals.",
     {},
-    async (args, extra) => {
+    async () => {
       const userId = authInfo?.extra?.userId as string;
       if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
       
@@ -333,7 +333,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
       fiber_target: z.number().optional().describe("Daily fiber target (g)"),
       water_target_ml: z.number().optional().describe("Daily water target (ml)")
     },
-    async (args, extra) => {
+    async (args) => {
       const userId = authInfo?.extra?.userId as string;
       if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
       
@@ -372,7 +372,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
       date: z.string().optional().describe(`Date in YYYY-MM-DD format. ALWAYS OMIT to use today. Current server date: ${today}`),
       note: z.string().optional().describe("Optional note for this weight log")
     },
-    async (args, extra) => {
+    async (args) => {
       const userId = authInfo?.extra?.userId as string;
       if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
       
@@ -389,7 +389,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
       start_date: z.string().optional().describe(`Start date (YYYY-MM-DD). ALWAYS OMIT to use today. Current server date: ${today}`),
       end_date: z.string().optional().describe("End date in YYYY-MM-DD format")
     },
-    async (args, extra) => {
+    async (args) => {
       const userId = authInfo?.extra?.userId as string;
       if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
       
@@ -409,7 +409,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
       amount_ml: z.number().describe("Amount of water consumed in milliliters (ml)"),
       date: z.string().optional().describe(`Date in YYYY-MM-DD format. ALWAYS OMIT to use today. Current server date: ${today}`)
     },
-    async (args, extra) => {
+    async (args) => {
       const userId = authInfo?.extra?.userId as string;
       if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
       
@@ -426,7 +426,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
       start_date: z.string().optional().describe(`Start date in YYYY-MM-DD format. ALWAYS OMIT to use today. Current server date: ${today}`),
       end_date: z.string().optional().describe("End date in YYYY-MM-DD format")
     },
-    async (args, extra) => {
+    async (args) => {
       const userId = authInfo?.extra?.userId as string;
       if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
       
@@ -445,7 +445,7 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
     {
       days: z.number().optional().describe("Number of past days to aggregate (default: 30)")
     },
-    async (args, extra) => {
+    async (args) => {
       const userId = authInfo?.extra?.userId as string;
       if (!userId) throw new Error("Unauthorized: Missing user_id in auth context");
       

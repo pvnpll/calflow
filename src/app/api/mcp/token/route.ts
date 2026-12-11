@@ -85,20 +85,6 @@ export async function POST(req: NextRequest) {
       // Delete the used code
       await admin.from(TABLES.MCP_AUTH_CODES).delete().eq('code', code);
     } else if (grant_type === 'refresh_token') {
-      // For now, accept any refresh token and generate a new access token, 
-      // but in reality we should validate it against a stored token.
-      // We will just use the first user ID we find in MCP_TOKENS for this client, or a generic response
-      // if we don't have it. Actually we shouldn't do this blindly. But we didn't persist refresh tokens.
-      
-      let refresh_token = '';
-      if (contentType.includes('application/x-www-form-urlencoded')) {
-        const formData = await req.formData().catch(() => new Map());
-        refresh_token = (formData.get('refresh_token') as string) || '';
-      } else {
-        const body = await req.json().catch(() => ({}));
-        refresh_token = body.refresh_token || '';
-      }
-      
       // Look up a user ID from an existing access token to reuse, since we didn't store refresh tokens
       // This is a hack for Gemini's strictness.
       const { data: tokenData } = await admin

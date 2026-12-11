@@ -2,15 +2,6 @@ import { Card } from '@/components/ui/card';
 import { Utensils, Coffee, Sun, Moon } from 'lucide-react';
 import { MEAL_TYPE_LABELS, enumLabel } from '@/lib/utils';
 
-interface Meal {
-  id: string;
-  meal_type: 'breakfast' | 'lunch' | 'dinner' | 'snack' | string;
-  description?: string;
-  calories?: number;
-  estimated_calories?: number;
-  estimatedCalories?: number;
-}
-
 interface RecentMealsProps {
   meals: any[];
   /** Viewing someone else's dashboard: adjust copy that talks to the owner. */

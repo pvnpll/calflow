@@ -11,7 +11,6 @@ import { addDaysStr, parseDateStr, todayStr } from '@/lib/date';
 
 export default function InsightsPage() {
   const [period, setPeriod] = useState('7');
-  const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState<any>(null);
   const [chartData, setChartData] = useState<any[]>([]);
   const [profileData, setProfileData] = useState<any>(null);
@@ -19,7 +18,6 @@ export default function InsightsPage() {
 
   useEffect(() => {
     const fetchInsightsData = async () => {
-      setLoading(true);
       try {
         const days = parseInt(period, 10) || 7;
         const startDateStr = addDaysStr(todayStr(), -(days - 1));
@@ -92,8 +90,6 @@ export default function InsightsPage() {
         setChartData(Object.values(dailyMap));
       } catch (err) {
         console.error('Error fetching insights:', err);
-      } finally {
-        setLoading(false);
       }
     };
 

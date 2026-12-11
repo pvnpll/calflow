@@ -1,6 +1,5 @@
 "use client";
 
-import { Lock, Database, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { Section, Reveal } from "./primitives";
 
 const STEPS = [

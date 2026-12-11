@@ -1,5 +1,5 @@
-import { createClient, createAdminClient } from '@/lib/supabase/server'
-import type { Meal, MealItem, MealInput } from '@/lib/types'
+import { createAdminClient } from '@/lib/supabase/server'
+import type { MealInput } from '@/lib/types'
 import { TABLES } from '@/lib/db-tables'
 
 function toDbMeal(data: Partial<MealInput>) {
