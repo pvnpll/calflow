@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, CheckCircle2, Droplets, Loader2, Send, UtensilsCrossed } from 'lucide-react';
+import { Bell, CheckCircle2, Droplets, Loader2, UtensilsCrossed } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,7 +17,6 @@ import {
   MEAL_SLOT_CONFIG,
   WATER_REMINDER_INTERVAL_LABELS,
   WATER_REMINDER_INTERVALS,
-  formatWaterReminderNotification,
   isValidHHMM,
   isValidWaterReminderInterval,
   type MealReminderSlot,
@@ -32,7 +30,6 @@ import {
   readCachedNotificationPrefs,
   readCachedNotificationSnapshot,
   setLastWaterRemindedMs,
-  showLocalWaterNotification,
   subscribeBrowserPush,
   unsubscribeBrowserPush,
   writeCachedNotificationPrefs,
@@ -132,7 +129,6 @@ export function NotificationSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
-  const [testing, setTesting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
   const [mealTimeError, setMealTimeError] = useState<Partial<Record<MealReminderSlot, string>>>({});
@@ -494,81 +490,6 @@ export function NotificationSettings() {
     );
   };
 
-  const handleSendTest = async () => {
-    // Request permission synchronously if needed so the browser user gesture is preserved.
-    let permissionPromise: Promise<NotificationPermission> | null = null;
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-      permissionPromise = Notification.requestPermission();
-    }
-
-    setTesting(true);
-    setInlineMessage(null);
-
-    try {
-      if (permissionPromise) {
-        await permissionPromise;
-        setSupport(getNotificationSupport());
-      }
-
-      const res = await fetch('/api/notifications/test', { method: 'POST' });
-      const data = await res.json().catch(() => null);
-
-      if (res.ok && data && typeof data.sent === 'number' && data.sent > 0) {
-        setInlineMessage({
-          tone: 'success',
-          text: `Test push sent to ${data.sent} subscribed ${data.sent === 1 ? 'device' : 'devices'}. Background closed-app push is active.`,
-        });
-        return;
-      }
-
-      const preview = formatWaterReminderNotification({
-        consumedMl: 0,
-        targetMl: waterTargetMl,
-      });
-      const shown = await showLocalWaterNotification({
-        ...preview,
-        title: 'CalFlow Water Reminder Test',
-      });
-
-      if (shown) {
-        const serverPushConfigured = Boolean(data?.webPushConfigured ?? prefsRef.current.webPushConfigured);
-        setInlineMessage({
-          tone: 'info',
-          text: serverPushConfigured
-            ? 'Local preview shown (app-open only). No background push subscription was reached — toggle notifications off and on to register this device for closed-app push.'
-            : 'Local preview shown (app-open only). Closed-app background push is not configured on this server.',
-        });
-      } else {
-        setInlineMessage({
-          tone: 'warning',
-          text: 'Could not display a local notification preview. Verify notification permission is allowed for CalFlow.',
-        });
-      }
-    } catch {
-      const preview = formatWaterReminderNotification({
-        consumedMl: 0,
-        targetMl: waterTargetMl,
-      });
-      const shown = await showLocalWaterNotification({
-        ...preview,
-        title: 'CalFlow Water Reminder Test',
-      });
-      setInlineMessage(
-        shown
-          ? {
-              tone: 'info',
-              text: 'Local preview shown (app-open only; server push check failed).',
-            }
-          : {
-              tone: 'error',
-              text: 'Failed to send test notification. Please try again.',
-            },
-      );
-    } finally {
-      setTesting(false);
-    }
-  };
-
   const handleTimeChange = (field: 'quietHoursStart' | 'quietHoursEnd', value: string) => {
     if (field === 'quietHoursStart') {
       setQuietStartInput(value);
@@ -694,10 +615,7 @@ export function NotificationSettings() {
           {isInitializing ? (
             <div className="space-y-3">
               <Skeleton className="h-14 w-full rounded-xl" />
-              <div className="flex items-center justify-between gap-3 border-t pt-4">
-                <Skeleton className="h-9 w-40 rounded-lg" />
-                <Skeleton className="h-4 w-44" />
-              </div>
+              <Skeleton className="h-4 w-52" />
             </div>
           ) : (
             <>
@@ -748,30 +666,17 @@ export function NotificationSettings() {
                 </p>
               )}
 
-              <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={testing || (!masterChecked && !(prefs.notificationsEnabled && prefs.subscriptionCount > 0))}
-                  onClick={() => void handleSendTest()}
-                  className="w-full sm:w-auto"
-                >
-                  {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                  {testing ? 'Sending...' : 'Send test notification'}
-                </Button>
-                <span className="text-xs text-muted-foreground">
-                  {deviceSubscribed
-                    ? prefs.subscriptionCount > 1
-                      ? `Subscribed on this device (${prefs.subscriptionCount} devices total)`
-                      : 'Subscribed on this device (closed-app push active)'
-                    : prefs.webPushConfigured
-                      ? prefs.subscriptionCount > 0
-                        ? `Closed-app push active on ${prefs.subscriptionCount} other ${prefs.subscriptionCount === 1 ? 'device' : 'devices'}`
-                        : 'Web Push ready — enable on this device for closed-app alerts'
-                      : 'In-app reminders while CalFlow is open'}
-                </span>
-              </div>
+              <p className="text-xs text-muted-foreground">
+                {deviceSubscribed
+                  ? prefs.subscriptionCount > 1
+                    ? `Subscribed on this device (${prefs.subscriptionCount} devices total)`
+                    : 'Subscribed on this device (closed-app push active)'
+                  : prefs.webPushConfigured
+                    ? prefs.subscriptionCount > 0
+                      ? `Closed-app push active on ${prefs.subscriptionCount} other ${prefs.subscriptionCount === 1 ? 'device' : 'devices'}`
+                      : 'Web Push ready — enable on this device for closed-app alerts'
+                    : 'In-app reminders while CalFlow is open'}
+              </p>
             </>
           )}
         </CardContent>
