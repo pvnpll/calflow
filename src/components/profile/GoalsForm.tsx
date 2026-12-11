@@ -16,30 +16,30 @@ import { Target, RefreshCw, CheckCircle2, Loader2, Flame, Beef, Wheat, Droplet, 
 const HAS_GOAL_WEIGHT = GOAL_WEIGHT_GOALS;
 const HAS_RATE = ['lose_weight', 'gain_weight'];
 
+const GOAL_VALUES = ['lose_weight', 'maintain_weight', 'gain_weight', 'gain_muscle', 'body_recomposition'];
+const RATE_VALUES = ['slow', 'moderate', 'fast'];
+
+const GOAL_ITEMS = [
+  { value: 'lose_weight', label: 'Lose Weight' },
+  { value: 'maintain_weight', label: 'Maintain Weight' },
+  { value: 'gain_weight', label: 'Gain Weight' },
+  { value: 'gain_muscle', label: 'Gain Muscle' },
+  { value: 'body_recomposition', label: 'Body Recomposition' },
+];
+const RATE_ITEMS = [
+  { value: 'slow', label: 'Slow (~0.25 kg/week)' },
+  { value: 'moderate', label: 'Moderate (~0.5 kg/week)' },
+  { value: 'fast', label: 'Fast (~0.75 kg/week)' },
+];
+const GOAL_ITEM_MAP = Object.fromEntries(GOAL_ITEMS.map((g) => [g.value, g.label]));
+const RATE_ITEM_MAP = Object.fromEntries(RATE_ITEMS.map((r) => [r.value, r.label]));
+
 export default function GoalsForm() {
   const { profile: profileData, goals, loading, refresh } = useProfile();
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recalcFlash, setRecalcFlash] = useState(false);
-
-  const GOAL_VALUES = ['lose_weight', 'maintain_weight', 'gain_weight', 'gain_muscle', 'body_recomposition'];
-  const RATE_VALUES = ['slow', 'moderate', 'fast'];
-
-  const GOAL_ITEMS = [
-    { value: 'lose_weight', label: 'Lose Weight' },
-    { value: 'maintain_weight', label: 'Maintain Weight' },
-    { value: 'gain_weight', label: 'Gain Weight' },
-    { value: 'gain_muscle', label: 'Gain Muscle' },
-    { value: 'body_recomposition', label: 'Body Recomposition' },
-  ];
-  const RATE_ITEMS = [
-    { value: 'slow', label: 'Slow (~0.25 kg/week)' },
-    { value: 'moderate', label: 'Moderate (~0.5 kg/week)' },
-    { value: 'fast', label: 'Fast (~0.75 kg/week)' },
-  ];
-  const GOAL_ITEM_MAP = Object.fromEntries(GOAL_ITEMS.map((g) => [g.value, g.label]));
-  const RATE_ITEM_MAP = Object.fromEntries(RATE_ITEMS.map((r) => [r.value, r.label]));
 
   const [formData, setFormData] = useState({
     primaryGoal: 'maintain_weight',
