@@ -11,10 +11,12 @@ import { ComparisonStrip } from '@/components/landing/ComparisonStrip';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
+  alternates: { canonical: '/' },
   title: 'CalFlow — AI-Powered Nutrition Tracking',
   description:
     'Track your nutrition, water and weight, connect AI assistants like ChatGPT and Claude, discover insights and get personalized recommendations with CalFlow.',
   openGraph: {
+    url: '/',
     title: 'CalFlow — AI-Powered Nutrition Tracking',
     description:
       'Track your nutrition, water and weight, connect AI assistants like ChatGPT and Claude, discover insights and get personalized recommendations with CalFlow.',

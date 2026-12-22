@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { authCallbackUrl } from '@/lib/app-url';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Loader2, User, Mail } from 'lucide-react';
@@ -35,6 +36,7 @@ export default function SignupPage() {
       email,
       password,
       options: {
+        emailRedirectTo: authCallbackUrl(),
         data: {
           full_name: cleanName,
         },

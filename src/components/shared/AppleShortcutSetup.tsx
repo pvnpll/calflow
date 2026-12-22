@@ -13,6 +13,7 @@ import {
   Smartphone,
   Trash2,
 } from 'lucide-react';
+import { APP_ORIGIN } from '@/lib/app-url';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -76,13 +77,6 @@ export function AppleShortcutSetup({ embedded = false }: { embedded?: boolean })
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [origin, setOrigin] = useState('https://cal-flow.vercel.app');
-
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      setOrigin(window.location.origin);
-    }
-  }, []);
 
   const loadToken = useCallback(async () => {
     setLoading(true);
@@ -138,7 +132,7 @@ export function AppleShortcutSetup({ embedded = false }: { embedded?: boolean })
     }
   };
 
-  const endpointUrl = `${origin}/api/shortcuts/water`;
+  const endpointUrl = `${APP_ORIGIN}/api/shortcuts/water`;
   const authHeaderValue = token ? `Bearer ${token}` : '';
 
   const content = (

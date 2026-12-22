@@ -44,6 +44,6 @@ To test this locally:
 
 ## Production Configuration
 - Ensure your production Supabase has RLS fully enabled and the `mcp_auth_codes` and `mcp_tokens` tables properly migrated.
-- Expose `/api/mcp` to Claude's Custom Connector configuration.
-- Set the OAuth Authorization URL to `https://<your-domain>/mcp/authorize`.
-- Set the OAuth Token URL to `https://<your-domain>/api/mcp/token`.
+- Use `https://calflow.pvnpll.in/api/mcp` as the custom connector URL.
+- Set the OAuth Authorization URL to `https://calflow.pvnpll.in/mcp/authorize`.
+- Set the OAuth Token URL to `https://calflow.pvnpll.in/api/mcp/token`.

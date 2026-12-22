@@ -5,8 +5,7 @@ import { Check, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AppleShortcutSetup } from '@/components/shared/AppleShortcutSetup';
-
-const MCP_URL = 'https://cal-flow.vercel.app/api/mcp';
+import { MCP_URL } from '@/lib/app-url';
 
 function UrlBlock() {
   const [copied, setCopied] = useState(false);

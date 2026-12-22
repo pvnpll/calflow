@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Next.js is 16.x with breaking changes from older versions — see the note imported from AGENTS.md and read `node_modules/next/dist/docs/` before touching framework APIs. Notably, request interception lives in `src/proxy.ts` (the renamed `middleware`), not `middleware.ts`.
 
-Env vars are listed in `.env.example` (Supabase URL/anon/service-role keys, `CALFLOW_API_SECRET`, `NEXT_PUBLIC_APP_URL`, `AI_PROVIDER` + provider keys). Database schema is in `supabase/migrations/` (apply with the Supabase CLI).
+Env vars are listed in `.env.example` (Supabase URL/anon/service-role keys, `CALFLOW_API_SECRET`, `AI_PROVIDER` + provider keys). Public links use `https://calflow.pvnpll.in` from `src/lib/app-url.ts`. Database schema is in `supabase/migrations/` (apply with the Supabase CLI).
 
 ## Architecture
 

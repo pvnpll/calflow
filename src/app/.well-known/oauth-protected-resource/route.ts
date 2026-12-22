@@ -1,13 +1,12 @@
 import { NextResponse } from 'next/server';
+import { APP_ORIGIN, MCP_URL } from '@/lib/app-url';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-
   return NextResponse.json({
-    resource: `${baseUrl}/api/mcp`,
-    authorization_servers: [baseUrl],
+    resource: MCP_URL,
+    authorization_servers: [APP_ORIGIN],
     scopes_supported: ['read', 'write'],
     bearer_methods_supported: ['header'],
   }, {

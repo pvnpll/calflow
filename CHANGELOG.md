@@ -2,7 +2,7 @@
 
 All notable changes to **CalFlow** are documented in this file.
 
-CalFlow is an AI-first personal nutrition tracking web app available at [https://cal-flow.vercel.app](https://cal-flow.vercel.app).
+CalFlow is an AI-first personal nutrition tracking web app available at [https://calflow.pvnpll.in](https://calflow.pvnpll.in).
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
@@ -369,7 +369,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Next.js 15 App Router project scaffolded with TypeScript and Tailwind CSS v4
 - `shadcn/ui` component library configured
 - Supabase PostgreSQL backend with Row Level Security on all tables
-- Vercel deployment at [https://cal-flow.vercel.app](https://cal-flow.vercel.app)
+- Initial web deployment
 
 **Database Schema** (`supabase/migrations/001_initial_schema.sql`)
 - `cf_user_profiles` — name, age, sex, height, weight, activity level, goal, diet, preferences, allergies

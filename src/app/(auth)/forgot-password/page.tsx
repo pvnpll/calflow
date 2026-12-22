@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { authCallbackUrl } from '@/lib/app-url';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Loader2, CheckCircle2, Mail } from 'lucide-react';
@@ -21,9 +22,8 @@ export default function ForgotPasswordPage() {
     setSuccess(false);
     const supabase = createClient();
 
-    // We assume the reset url is origin/reset-password
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+      redirectTo: `${authCallbackUrl()}?next=/reset-password`,
     });
 
     if (error) {

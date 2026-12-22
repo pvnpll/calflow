@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { APP_ORIGIN, MCP_URL } from '@/lib/app-url';
 import { authenticateToken } from "@/lib/mcp/transport";
 import { createCalflowMcpServer } from "@/lib/mcp/server";
 import { createClient } from "@supabase/supabase-js";
@@ -17,12 +18,11 @@ export async function GET(req: NextRequest) {
   try {
     const authInfo = await authenticateToken(req as unknown as Request);
     if (!authInfo) {
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
       return new Response(JSON.stringify({ error: "Unauthorized" }), { 
         status: 401, 
         headers: { 
           "Content-Type": "application/json",
-          "WWW-Authenticate": `Bearer resource_metadata="${baseUrl}/.well-known/oauth-protected-resource"`,
+          "WWW-Authenticate": `Bearer resource_metadata="${APP_ORIGIN}/.well-known/oauth-protected-resource"`,
           "Access-Control-Allow-Origin": "*",
           "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
           "Access-Control-Allow-Headers": "*",
@@ -60,10 +60,7 @@ export async function GET(req: NextRequest) {
                 });
             });
 
-            const forwardedHost = req.headers.get('x-forwarded-host');
-            const forwardedProto = req.headers.get('x-forwarded-proto') || 'https';
-            const base = process.env.NEXT_PUBLIC_APP_URL || (forwardedHost ? `${forwardedProto}://${forwardedHost}` : new URL(req.url).origin);
-            const endpointUrl = new URL(req.nextUrl.pathname, base);
+            const endpointUrl = new URL(MCP_URL);
             endpointUrl.searchParams.set("sessionId", sessionId);
             // Send standard MCP endpoint event with absolute URL
             controller.enqueue(encoder.encode(`event: endpoint\ndata: ${endpointUrl.href}\n\n`));
@@ -121,12 +118,11 @@ export async function POST(req: NextRequest) {
     
     const authInfo = await authenticateToken(req as unknown as Request);
     if (!authInfo) {
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
       return new Response(JSON.stringify({ error: "Unauthorized" }), { 
         status: 401, 
         headers: { 
           "Content-Type": "application/json",
-          "WWW-Authenticate": `Bearer resource_metadata="${baseUrl}/.well-known/oauth-protected-resource"`,
+          "WWW-Authenticate": `Bearer resource_metadata="${APP_ORIGIN}/.well-known/oauth-protected-resource"`,
           "Access-Control-Allow-Origin": "*",
           "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
           "Access-Control-Allow-Headers": "*",

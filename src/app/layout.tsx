@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
+import { APP_ORIGIN } from '@/lib/app-url';
 import './globals.css';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ThemeProvider } from '@/components/shared/ThemeProvider';
@@ -8,6 +9,7 @@ import { PWAManager } from '@/components/PWAManager';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(APP_ORIGIN),
   title: 'CalFlow',
   description: 'AI-first personal nutrition tracking',
   appleWebApp: {

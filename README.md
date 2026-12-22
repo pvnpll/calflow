@@ -49,10 +49,11 @@ Required environment variables:
 - `NEXT_PUBLIC_SUPABASE_URL`: Supabase project URL
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Supabase anonymous client key
 - `SUPABASE_SERVICE_ROLE_KEY`: Supabase administrative key (server-only; never exposed to browser)
-- `NEXT_PUBLIC_APP_URL`: Base application URL (e.g. `http://localhost:3000` or production URL)
 - `CALFLOW_API_SECRET`: Shared secret for backend integrations
 - `AI_PROVIDER`: `openai` or `ollama`
 - `OPENAI_API_KEY`: API key for OpenAI models (if using OpenAI provider)
+
+CalFlow publishes links under [calflow.pvnpll.in](https://calflow.pvnpll.in). Use `https://calflow.pvnpll.in/api/mcp` for MCP connections. Allow `https://calflow.pvnpll.in/auth/callback` and `https://calflow.pvnpll.in/auth/callback?next=/reset-password` in the Supabase Auth redirect list. Local development uses the browser origin for email callbacks.
 
 ### Installation & Development
 

@@ -10,9 +10,9 @@
   },
   "api": {
     "type": "openapi",
-    "url": "https://calflow.app/openapi.json"
+    "url": "https://calflow.pvnpll.in/openapi.json"
   },
-  "logo_url": "https://calflow.app/logo.png",
+  "logo_url": "https://calflow.pvnpll.in/icon-512x512.png",
   "contact_email": "support@calflow.app",
-  "legal_info_url": "https://calflow.app/legal"
+  "legal_info_url": "https://calflow.pvnpll.in/legal"
 }

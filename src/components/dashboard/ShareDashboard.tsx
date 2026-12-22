@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Copy, Loader2, MessageCircle, Share2, ShieldOff } from 'lucide-react';
+import { APP_ORIGIN } from '@/lib/app-url';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -43,7 +44,7 @@ export function useShareDashboard(active: boolean) {
     if (active) load();
   }, [active, load]);
 
-  const linkFor = (token: string) => `${window.location.origin}/s/${token}`;
+  const linkFor = (token: string) => `${APP_ORIGIN}/s/${token}`;
 
   const share = async () => {
     setError(null);
