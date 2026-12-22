@@ -15,6 +15,9 @@ test('static assistant manifests use the same origin as the app', () => {
   const spec = JSON.parse(readPublic('openapi.json'));
 
   assert.equal(plugin.api.url, `${APP_ORIGIN}/openapi.json`);
+  assert.ok(plugin.description_for_human.includes('by pvnpll'));
+  assert.ok(plugin.description_for_human.includes(APP_ORIGIN));
+  assert.deepEqual(spec.info.contact, { name: 'pvnpll', url: APP_ORIGIN });
   assert.equal(new URL(plugin.logo_url).origin, APP_ORIGIN);
   assert.equal(new URL(plugin.legal_info_url).origin, APP_ORIGIN);
   assert.deepEqual(spec.servers.map(server => server.url), [`${APP_ORIGIN}/api`]);

@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { APP_ORIGIN } from "@/lib/app-url";
 import { getProfile, upsertProfile } from "@/lib/services/profile.service";
 import { getActiveGoals, upsertGoals } from "@/lib/services/goals.service";
 import { logWeight, getWeightHistory } from "@/lib/services/weight.service";
@@ -50,6 +51,9 @@ export function createCalflowMcpServer(authInfo?: any, defaultSource: 'chatgpt' 
   const server = new McpServer(
     {
       name: "calflow",
+      title: "CalFlow",
+      description: "Track meals, water, and weight with CalFlow by pvnpll.",
+      websiteUrl: APP_ORIGIN,
       version: "1.0.0",
     },
     {
